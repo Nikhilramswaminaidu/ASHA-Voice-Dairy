@@ -38,3 +38,6 @@ ASHA workers: cheap Android phones, patchy internet, limited reading and typing 
 
 ## Hackathon constraint
 The build must be done hands-free with Wispr Flow: instructions to Claude Code are dictated, not typed.
+
+## UI
+Before building or changing UI, read DESIGN.md. Redesign progress is in UI_STEPS.md.

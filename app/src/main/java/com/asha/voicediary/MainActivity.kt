@@ -38,15 +38,20 @@ import androidx.core.content.ContextCompat
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.data.Visit
 import com.asha.voicediary.logic.Rules
+import com.asha.voicediary.ui.AshaTheme
+import com.asha.voicediary.ui.C
+import com.asha.voicediary.ui.T
+import com.asha.voicediary.ui.pressable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Green = Color(0xFF2E7D32)
-private val Saffron = Color(0xFFEF6C00)
-private val Cream = Color(0xFFFFF8EC)
-private val Ink = Color(0xFF2B2118)
-private val Red = Color(0xFFC62828)
+// Old names kept as aliases so screens not yet redesigned pick up the new palette.
+private val Green = C.Primary
+private val Saffron = C.Accent
+private val Cream = C.Paper
+private val Ink = C.Ink
+private val Red = C.Danger
 
 class MainActivity : ComponentActivity() {
     private val vm: AppVm by viewModels()
@@ -78,7 +83,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!hasMic()) requestPerms()
         handle(intent)
-        setContent { MaterialTheme { AppUi(vm, this) } }
+        setContent { AshaTheme { AppUi(vm, this) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -96,35 +101,46 @@ class MainActivity : ComponentActivity() {
 
 // ---------------- Shared pieces ----------------
 
+/** The icon every label carries: an emoji on a soft tinted tile, so icons read as one family. */
+@Composable
+fun IconChip(icon: String, tint: Color = C.PrimarySoft, size: Int = 52) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(tint), contentAlignment = Alignment.Center) {
+        Text(icon, fontSize = (size * 0.48f).sp)
+    }
+}
+
 /** Hindi label with a small English subtitle and an icon — used everywhere. */
 @Composable
-fun Label(icon: String, hi: String, en: String, big: Boolean = false, color: Color = Ink) {
+fun Label(icon: String, hi: String, en: String, big: Boolean = false, color: Color = Ink, tint: Color = C.PrimarySoft) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, fontSize = if (big) 34.sp else 28.sp)
-        Spacer(Modifier.width(12.dp))
+        IconChip(icon, tint, if (big) 60 else 52)
+        Spacer(Modifier.width(14.dp))
         Column {
-            Text(hi, fontSize = if (big) 26.sp else 22.sp, fontWeight = FontWeight.Bold, color = color)
-            Text(en, fontSize = 13.sp, color = color.copy(alpha = 0.7f))
+            Text(hi, style = if (big) T.Hero else T.Title, color = color)
+            Text(en, style = T.Caption, color = if (color == Ink) C.InkSoft else color.copy(alpha = 0.75f))
         }
     }
 }
 
+private val CardShape = RoundedCornerShape(22.dp)
+
 @Composable
-fun BigButton(icon: String, hi: String, en: String, bg: Color = Color.White, fg: Color = Ink, modifier: Modifier = Modifier, badge: String? = null, onClick: () -> Unit) {
+fun BigButton(icon: String, hi: String, en: String, bg: Color = C.Surface, fg: Color = Ink, modifier: Modifier = Modifier, badge: String? = null, onClick: () -> Unit) {
+    val onColor = bg != C.Surface
     Box(
         modifier
             .heightIn(min = 88.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .pressable(onClick = onClick)
+            .clip(CardShape)
             .background(bg)
-            .border(2.dp, fg.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(16.dp),
+            .border(1.dp, if (onColor) Color.Transparent else C.Line, CardShape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Label(icon, hi, en, color = fg)
+        Label(icon, hi, en, color = fg, tint = when { onColor -> Color.White.copy(alpha = 0.18f); fg == Red -> C.DangerSoft; else -> C.PrimarySoft })
         if (badge != null) Text(
-            badge, Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(12.dp)).background(Saffron).padding(horizontal = 10.dp, vertical = 2.dp),
-            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            badge, Modifier.align(Alignment.TopEnd).clip(CircleShape).background(C.Accent).padding(horizontal = 10.dp, vertical = 3.dp),
+            style = T.Number.copy(fontSize = 15.sp, lineHeight = 20.sp), color = Color.White,
         )
     }
 }
@@ -132,21 +148,26 @@ fun BigButton(icon: String, hi: String, en: String, bg: Color = Color.White, fg:
 @Composable
 fun Page(vm: AppVm, icon: String, hi: String, en: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(Cream).systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().background(Green).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("⬅️", fontSize = 32.sp, modifier = Modifier.clip(CircleShape).clickable { vm.go(Screen.Home) }.padding(8.dp))
-            Spacer(Modifier.width(8.dp))
-            Label(icon, hi, en, color = Color.White)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(52.dp).pressable { vm.go(Screen.Home) }.clip(CircleShape).background(C.Surface).border(1.dp, C.Line, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Text("←", style = T.Title) }
+            Spacer(Modifier.width(12.dp))
+            Label(icon, hi, en)
         }
-        Column(Modifier.padding(16.dp), content = content)
+        Column(Modifier.padding(horizontal = 16.dp), content = content)
     }
 }
 
 @Composable
 fun Card(modifier: Modifier = Modifier, border: Color = Color.Transparent, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val danger = border == Red
     Column(
-        modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
-            .border(2.dp, border, RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .clip(CardShape).background(if (danger) C.DangerSoft else C.Surface)
+            .border(if (border == Color.Transparent) 1.dp else 1.5.dp, if (border == Color.Transparent) C.Line else border, CardShape)
             .padding(16.dp),
         content = content,
     )
@@ -239,7 +260,7 @@ fun Home(vm: AppVm, act: MainActivity) {
 
         Spacer(Modifier.height(20.dp))
         if (pending.isNotEmpty()) {
-            BigButton("🔄", "सिंक बाकी: ${pending.size}", "Sync pending — tap to confirm by voice", bg = Color(0xFFFFE0B2), modifier = Modifier.fillMaxWidth()) {
+            BigButton("🔄", "सिंक बाकी: ${pending.size}", "Sync pending — tap to confirm by voice", bg = C.AccentSoft, modifier = Modifier.fillMaxWidth()) {
                 vm.confirmPending(pending.first())
             }
             Spacer(Modifier.height(10.dp))
