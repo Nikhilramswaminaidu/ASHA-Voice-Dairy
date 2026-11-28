@@ -11,7 +11,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.asha.voicediary.ui.Motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -216,65 +223,114 @@ fun Home(vm: AppVm, act: MainActivity) {
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
     val money = remember(visits, rates) { Rules.claim(visits, rates).sumOf { it.amount } }
     val alerts = visits.count { it.status == "SAVED" && it.danger.isNotEmpty() && it.day >= LocalDate.now().toEpochDay() - 30 }
-    val ring by animateFloatAsState(if (stage == Stage.Listening) 1f + level * 0.25f else 1f, label = "ring")
+    val listening = stage == Stage.Listening
+    // Ring follows the voice: critically damped spring, so it tracks without wobbling (apple-design §4).
+    val ring by animateFloatAsState(if (listening) 1f + level * 0.3f else 1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium), label = "ring")
+    val ringAlpha by animateFloatAsState(if (listening) 0.28f else 0.12f, tween(200, easing = Motion.EaseOut), label = "ringAlpha")
+    val micColor by animateColorAsState(if (listening) C.Accent else C.Primary, tween(200, easing = Motion.EaseOut), label = "mic")
 
     Column(
-        Modifier.fillMaxSize().background(Cream).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Cream).systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("🙏 नमस्ते, सुनीता जी", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("Namaste, Sunita ji", fontSize = 14.sp, color = Ink.copy(alpha = 0.6f))
-                Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("hi", "IN"))), fontSize = 18.sp, color = Ink)
+                Text("नमस्ते, सुनीता जी 🙏", style = T.Hero)
+                Text("Namaste, Sunita ji", style = T.Caption)
+                Spacer(Modifier.height(4.dp))
+                Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("hi", "IN"))), style = T.Body, color = C.InkSoft)
             }
             Text(
                 "🌐 " + AppVm.LANGS.first { it.first == lang }.second,
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { vm.cycleLanguage() }.padding(12.dp),
-                fontSize = 18.sp,
+                Modifier.pressable { vm.cycleLanguage() }.clip(CircleShape).background(C.Surface).border(1.dp, C.Line, CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                style = T.Body,
             )
         }
 
-        Spacer(Modifier.height(24.dp))
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(240.dp)) {
-            Box(Modifier.size(230.dp).scale(ring).clip(CircleShape).background(Green.copy(alpha = if (stage == Stage.Listening) 0.25f else 0.1f)))
-            Box(
-                Modifier.size(190.dp).clip(CircleShape)
-                    .background(if (stage == Stage.Saved) Green else if (stage == Stage.Listening) Saffron else Green)
-                    .clickable(role = Role.Button) { act.mic() },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (stage == Stage.Saved) "✅" else "🎤", fontSize = 84.sp) }
-        }
-        Spacer(Modifier.height(12.dp))
-        val (hi, en) = when (stage) {
-            Stage.Idle -> "माइक दबाइए और बोलिए" to "Tap the mic and describe the visit"
-            Stage.Listening -> (partial.ifBlank { "🎙️ बोलिए..." }) to "Listening — tap again to stop"
-            Stage.Thinking -> "सुन रही हूँ..." to "Sun rahi hoon... (processing)"
-            Stage.Speaking -> caption to "Speaking"
-            Stage.Saved -> "सेव हो गया ✅" to "Saved"
-        }
-        Text(hi, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = Ink)
-        Text(en, fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), textAlign = TextAlign.Center)
-        if (stage == Stage.Thinking && partial.isNotBlank() && partial != "Sun rahi hoon...")
-            Text("“$partial”", fontSize = 16.sp, color = Ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
-
         Spacer(Modifier.height(20.dp))
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(244.dp)) {
+            Box(Modifier.size(232.dp).scale(ring).clip(CircleShape).background(micColor.copy(alpha = ringAlpha)))
+            // Thinking: a fast spinner around the mic. Spinning fast makes the wait feel shorter.
+            if (stage == Stage.Thinking) CircularProgressIndicator(Modifier.size(206.dp), color = C.Primary, strokeWidth = 4.dp, trackColor = Color.Transparent)
+            Box(
+                Modifier.size(188.dp).pressable { act.mic() }.clip(CircleShape).background(micColor).semantics { contentDescription = "Mic" },
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    when (stage) { Stage.Listening -> "⏹️"; Stage.Saved -> "✅"; Stage.Thinking -> "💭"; else -> "🎤" },
+                    transitionSpec = {
+                        (fadeIn(tween(180, easing = Motion.EaseOut)) + scaleIn(tween(180, easing = Motion.EaseOut), initialScale = 0.9f)) togetherWith
+                            fadeOut(tween(120, easing = Motion.EaseOut))
+                    },
+                    label = "micIcon",
+                ) { Text(it, fontSize = 80.sp) }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        // Status cross-fades only when the stage changes; live words update in place, without re-animating.
+        AnimatedContent(
+            stage,
+            Modifier.fillMaxWidth().heightIn(min = 84.dp),
+            transitionSpec = {
+                (fadeIn(tween(220, easing = Motion.EaseOut)) + slideInVertically(tween(220, easing = Motion.EaseOut)) { it / 5 }) togetherWith
+                    fadeOut(tween(120, easing = Motion.EaseOut))
+            },
+            contentAlignment = Alignment.TopCenter,
+            label = "status",
+        ) { st ->
+            val (hi, en) = when (st) {
+                Stage.Idle -> "माइक दबाइए और बोलिए" to "Tap the mic and describe the visit"
+                Stage.Listening -> (partial.ifBlank { "बोलिए… सुन रही हूँ" }) to "Listening — tap again to stop"
+                Stage.Thinking -> "समझ रही हूँ…" to "Understanding your visit"
+                Stage.Speaking -> caption to "Speaking"
+                Stage.Saved -> "सेव हो गया" to "Saved"
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(hi, style = T.Title, textAlign = TextAlign.Center)
+                Text(en, style = T.Caption, textAlign = TextAlign.Center)
+                if (st == Stage.Thinking && partial.isNotBlank() && partial != "Sun rahi hoon...")
+                    Text("“$partial”", style = T.Body, color = C.InkSoft, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         if (pending.isNotEmpty()) {
             BigButton("🔄", "सिंक बाकी: ${pending.size}", "Sync pending — tap to confirm by voice", bg = C.AccentSoft, modifier = Modifier.fillMaxWidth()) {
                 vm.confirmPending(pending.first())
             }
             Spacer(Modifier.height(10.dp))
         }
+        // Today's plan is the daily driver: full width. The rest sit in a 2×2 grid.
         BigButton("📋", "आज के विज़िट", "Aaj ke visit — today's plan", modifier = Modifier.fillMaxWidth(), badge = "${due.size}") { vm.go(Screen.Plan) }
         Spacer(Modifier.height(10.dp))
-        BigButton("💰", "मेरा पैसा", "Mera paisa — incentives", modifier = Modifier.fillMaxWidth(), badge = "₹$money") { vm.go(Screen.Money) }
-        Spacer(Modifier.height(10.dp))
-        BigButton("⚠️", "अलर्ट", "Alerts — danger signs", modifier = Modifier.fillMaxWidth(), badge = if (alerts > 0) "$alerts" else null) { vm.go(Screen.Alerts) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("💰", "मेरा पैसा", "Incentives", "₹$money", C.Primary, Modifier.weight(1f)) { vm.go(Screen.Money) }
+            Tile("⚠️", "अलर्ट", "Danger signs", if (alerts > 0) "$alerts" else null, C.Danger, Modifier.weight(1f), tint = C.DangerSoft) { vm.go(Screen.Alerts) }
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("👪", "परिवार", "Patients", modifier = Modifier.weight(1f)) { vm.go(Screen.Patients) }
-            BigButton("📖", "रजिस्टर", "Visit register", modifier = Modifier.weight(1f)) { vm.go(Screen.History()) }
+            Tile("👪", "परिवार", "Patients", "${patients.size}", C.InkSoft, Modifier.weight(1f)) { vm.go(Screen.Patients) }
+            Tile("📖", "रजिस्टर", "Visit register", null, C.InkSoft, Modifier.weight(1f)) { vm.go(Screen.History()) }
         }
+    }
+}
+
+/** Grid tile: icon and value on top, Hindi title, English subtitle. */
+@Composable
+fun Tile(icon: String, hi: String, en: String, value: String?, valueColor: Color, modifier: Modifier = Modifier, tint: Color = C.PrimarySoft, onClick: () -> Unit) {
+    Column(
+        modifier.heightIn(min = 132.dp).pressable(onClick = onClick).clip(CardShape).background(C.Surface).border(1.dp, C.Line, CardShape).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconChip(icon, tint, 44)
+            Spacer(Modifier.weight(1f))
+            if (value != null) Text(value, style = T.Number, color = valueColor, maxLines = 1)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(hi, style = T.Title, maxLines = 1)
+        Text(en, style = T.Caption, maxLines = 1)
     }
 }
 
