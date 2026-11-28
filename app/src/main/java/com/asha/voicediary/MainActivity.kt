@@ -44,7 +44,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.data.Visit
+import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
+import androidx.compose.foundation.horizontalScroll
 import com.asha.voicediary.ui.AshaTheme
 import com.asha.voicediary.ui.C
 import com.asha.voicediary.ui.T
@@ -184,15 +186,17 @@ fun Card(modifier: Modifier = Modifier, border: Color = Color.Transparent, onCli
     )
 }
 
-fun kindIcon(kind: String) = when (kind) { "PREG" -> "🤰"; "NEWBORN" -> "👶"; "CHILD" -> "🧒"; else -> "👩" }
+fun kindIcon(kind: String) = when (kind) { "PREG" -> "🤰"; "NEWBORN" -> "👶"; "CHILD" -> "🧒"; "MOTHER" -> "🤱"; else -> "👩" }
 
 fun patientStatus(p: Patient): String {
     val t = LocalDate.now().toEpochDay()
     return when (p.kind) {
-        "PREG" -> p.lmpDay?.let { "${(t - it) / 30} महीने / months pregnant" } ?: ""
+        "PREG" -> p.lmpDay?.let { "${(t - it) / 7} हफ्ते / weeks pregnant" } ?: ""
         "NEWBORN" -> p.birthDay?.let { "${t - it} दिन का / days old" } ?: ""
         "CHILD" -> p.birthDay?.let { "${(t - it) / 30} महीने का / months old" } ?: ""
-        else -> p.birthDay?.let { "प्रसव ${t - it} दिन पहले / delivered" } ?: ""
+        "MOTHER" -> p.birthDay?.let { "प्रसव ${t - it} दिन पहले · ${if (p.homeBirth) "घर पर" else "अस्पताल में"} / delivered" } ?: ""
+        "EC" -> "योग्य दंपति / eligible couple"
+        else -> ""
     }
 }
 
@@ -206,6 +210,7 @@ fun AppUi(vm: AppVm, act: MainActivity) {
         Screen.Home -> Home(vm, act)
         Screen.Patients -> PatientsScreen(vm)
         is Screen.History -> HistoryScreen(vm, s)
+        is Screen.VisitDetail -> VisitDetailScreen(vm, s)
         Screen.Plan -> PlanScreen(vm)
         Screen.Money -> MoneyScreen(vm)
         Screen.Alerts -> AlertsScreen(vm)
@@ -226,7 +231,7 @@ fun Home(vm: AppVm, act: MainActivity) {
     val pending = visits.filter { it.status == "PENDING" }
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
     val money = remember(visits, rates) { Rules.claim(visits, rates).sumOf { it.amount } }
-    val alerts = visits.count { it.status == "SAVED" && it.danger.isNotEmpty() && it.day >= LocalDate.now().toEpochDay() - 30 }
+    val alerts = visits.count { v -> v.status == "SAVED" && v.danger.any { Forms.rules[it]?.refer == true } && v.day >= LocalDate.now().toEpochDay() - 30 }
     val listening = stage == Stage.Listening
     // Ring follows the voice: critically damped spring, so it tracks without wobbling (apple-design §4).
     val ring by animateFloatAsState(if (listening) 1f + level * 0.3f else 1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium), label = "ring")
@@ -352,19 +357,34 @@ fun PatientsScreen(vm: AppVm) {
     }
 }
 
+/** Small rounded status label: danger, advice, missing fields, pending. */
 @Composable
-fun VisitCard(v: Visit, p: Patient?) {
-    Card(border = if (v.danger.isNotEmpty()) Red else Color.Transparent) {
+fun Pill(text: String, fg: Color, bg: Color) =
+    Text(text, Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 3.dp), style = T.Caption, color = fg)
+
+@Composable
+fun VisitCard(v: Visit, p: Patient?, onClick: () -> Unit) {
+    val fired = v.danger.mapNotNull { Forms.rules[it] }
+    val refer = fired.any { it.refer }
+    Card(border = if (refer) Red else Color.Transparent, onClick = onClick) {
         Text(
-            "${LocalDate.ofEpochDay(v.day).format(DateTimeFormatter.ofPattern("d MMM"))} · ${Rules.typeLabel(v.type)}",
-            fontSize = 14.sp, color = Ink.copy(alpha = 0.6f),
+            "${LocalDate.ofEpochDay(v.day).format(DateTimeFormatter.ofPattern("d MMM"))} · ${Forms.icon(v.form)} ${Forms.shortHi(v.form)} · ${Forms.shortEn(v.form)}",
+            style = T.Caption,
         )
-        Text("${p?.let { kindIcon(it.kind) } ?: "❔"} ${p?.fullName ?: "नाम बाकी / name pending"}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        val s = Rules.summary(v, "").trimStart(',', ' ')
-        if (s.isNotBlank()) Text(s, fontSize = 17.sp)
-        if (v.status == "PENDING") Text("🔄 सिंक बाकी / sync pending: “${v.transcript.ifBlank { "audio" }}”", color = Saffron, fontSize = 15.sp)
-        v.danger.forEach { Text("⚠️ $it", color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-        if (v.flags.isNotEmpty()) Text("❓ बाकी / missing: ${v.flags.joinToString()}", color = Saffron, fontSize = 14.sp)
+        Text(p?.fullName ?: v.values["woman_name"] ?: "नाम बाकी / name pending", style = T.Title)
+        if (v.form.isNotBlank()) {
+            val s = Forms.summary(Forms.form(v.form), v.values, "").trimStart(',', ' ')
+            if (s.isNotBlank()) Text(s, style = T.Body.copy(fontSize = 16.sp, lineHeight = 24.sp), color = C.InkSoft, maxLines = 3)
+        } else if (v.transcript.isNotBlank()) Text("“${v.transcript}”", style = T.Body, color = C.InkSoft, maxLines = 3)
+        val pills = buildList {
+            if (v.status == "PENDING") add(Triple("🔄 सिंक बाकी / pending", C.Accent, C.AccentSoft))
+            if (refer) add(Triple("⚠️ खतरा / refer", C.Danger, C.DangerSoft))
+            if (fired.any { !it.refer }) add(Triple("💬 सलाह / advice", C.Accent, C.AccentSoft))
+            if (v.flags.isNotEmpty()) add(Triple("❓ ${v.flags.size} बाकी / missing", C.Accent, C.AccentSoft))
+        }
+        if (pills.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pills.forEach { (t, fg, bg) -> Pill(t, fg, bg) }
+        }
     }
 }
 
@@ -374,15 +394,51 @@ fun HistoryScreen(vm: AppVm, s: Screen.History) {
     val patients by vm.patients.collectAsState()
     val byId = patients.associateBy { it.id }
     val p = s.patientId?.let { byId[it] }
-    val shown = visits.filter { (s.patientId == null || it.patientId == s.patientId) && (!s.pregOnly || it.type == "pregnancy_check") }
-    Page(vm, if (p != null) kindIcon(p.kind) else "📖", p?.fullName ?: if (s.pregOnly) "गर्भावस्था रजिस्टर" else "विज़िट रजिस्टर",
-        if (p != null) "Visit history" else if (s.pregOnly) "Pregnancy register" else "Visit register") {
-        if (p == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!s.pregOnly, { vm.go(Screen.History(null, false)) }, { Text("📖 सब / All", fontSize = 18.sp) })
-            FilterChip(s.pregOnly, { vm.go(Screen.History(null, true)) }, { Text("🤰 गर्भ / Pregnancy", fontSize = 18.sp) })
+    val shown = visits.filter { (s.patientId == null || it.patientId == s.patientId) && (s.form == null || it.form == s.form) }
+    Page(vm, if (p != null) kindIcon(p.kind) else "📖", p?.fullName ?: "विज़िट रजिस्टर", if (p != null) "Visit history" else "Registers (RCH, HBNC, HBYC, EC)") {
+        if (p == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf<String?>(null) + Forms.all.map { it.id }).forEach { f ->
+                FilterChip(s.form == f, { vm.go(Screen.History(null, f)) },
+                    { Text(if (f == null) "📖 सब / All" else "${Forms.icon(f)} ${Forms.shortHi(f)}", style = T.Body) })
+            }
         }
-        if (shown.isEmpty()) Text("अभी कोई विज़िट नहीं / No visits yet", fontSize = 20.sp)
-        LazyColumn { items(shown) { VisitCard(it, it.patientId?.let(byId::get)) } }
+        if (shown.isEmpty()) Text("अभी कोई विज़िट नहीं / No visits yet", style = T.Title, modifier = Modifier.padding(top = 12.dp))
+        LazyColumn { items(shown) { v -> VisitCard(v, v.patientId?.let(byId::get)) { vm.go(Screen.VisitDetail(v.id)) } } }
+    }
+}
+
+/** The full register form for one visit: every field, filled ✓, computed ⚙, or still blank. */
+@Composable
+fun VisitDetailScreen(vm: AppVm, s: Screen.VisitDetail) {
+    val visits by vm.visits.collectAsState()
+    val patients by vm.patients.collectAsState()
+    val v = visits.firstOrNull { it.id == s.visitId } ?: return
+    val p = patients.firstOrNull { it.id == v.patientId }
+    val form = Forms.form(v.form.ifBlank { "anc_visit" })
+    Page(vm, Forms.icon(form.id), p?.fullName ?: v.values["woman_name"] ?: Forms.shortHi(form.id), "${form.title} · ${form.register}") {
+        LazyColumn {
+            items(v.danger.mapNotNull { Forms.rules[it] }) { r ->
+                Card(border = if (r.refer) Red else Saffron) {
+                    Text((if (r.refer) "⚠️ " else "💬 ") + r.sayHi, style = T.Body, color = if (r.refer) C.Danger else C.Ink)
+                }
+            }
+            items(form.fields.filter { it.type != "patient_ref" && (it.id in v.values || Forms.askWhenOk(it, v.values)) }) { f ->
+                val value = v.values[f.id]
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+                    Text(if (value != null) (if (f.computed != null) "⚙️" else "✅") else if (f.required) "❓" else "·",
+                        modifier = Modifier.width(32.dp), style = T.Body)
+                    Column(Modifier.weight(1f)) {
+                        Text(f.label, style = T.Caption)
+                        Text(value?.let { Forms.pretty(f, it) } ?: "—", style = T.Body, color = if (value == null) C.InkSoft else C.Ink)
+                    }
+                }
+                HorizontalDivider(color = C.Line)
+            }
+            if (v.transcript.isNotBlank()) item {
+                Text("बोला गया / what she said", style = T.Caption, modifier = Modifier.padding(top = 16.dp))
+                Text("“${v.transcript}”", style = T.Body, color = C.InkSoft, modifier = Modifier.padding(bottom = 24.dp))
+            }
+        }
     }
 }
 
@@ -453,10 +509,10 @@ fun AlertsScreen(vm: AppVm) {
     val visits by vm.visits.collectAsState()
     val patients by vm.patients.collectAsState()
     val byId = patients.associateBy { it.id }
-    val list = visits.filter { it.status == "SAVED" && it.danger.isNotEmpty() }
+    val list = visits.filter { v -> v.status == "SAVED" && v.danger.any { Forms.rules[it]?.refer == true } }
     Page(vm, "⚠️", "अलर्ट", "Danger signs found in visits") {
-        if (list.isEmpty()) Text("कोई खतरे का संकेत नहीं ✅ / No danger signs", fontSize = 20.sp)
-        LazyColumn { items(list) { VisitCard(it, it.patientId?.let(byId::get)) } }
+        if (list.isEmpty()) Text("कोई खतरे का संकेत नहीं ✅ / No danger signs", style = T.Title)
+        LazyColumn { items(list) { v -> VisitCard(v, v.patientId?.let(byId::get)) { vm.go(Screen.VisitDetail(v.id)) } } }
     }
 }
 
@@ -470,14 +526,19 @@ fun DangerScreen(vm: AppVm, act: MainActivity, s: Screen.Danger) {
         Text("खतरे का संकेत!", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text("Danger sign — ${s.name}", fontSize = 16.sp, color = Color.White)
         Spacer(Modifier.height(12.dp))
-        s.reasons.forEach { Text("• $it", fontSize = 20.sp, color = Color.White) }
+        s.reasons.forEach { Text("• $it", style = T.Body.copy(fontSize = 20.sp, lineHeight = 30.sp), color = Color.White, modifier = Modifier.padding(vertical = 4.dp)) }
         Spacer(Modifier.height(12.dp))
-        Text("आज ही ANM दीदी को बताएँ या 108 बुलाएँ।", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text("Refer today. This app does not diagnose.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+        Text(if (s.urgent) "तुरंत 108 बुलाएँ।" else "आज ही ANM दीदी को बताएँ या अस्पताल भेजें।",
+            fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(if (s.urgent) "Call 108 now. This app does not diagnose." else "Refer today. This app does not diagnose.",
+            fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
         Spacer(Modifier.height(20.dp))
-        BigButton("📞", "ANM को कॉल करो", "Call ANM", fg = Red, modifier = Modifier.fillMaxWidth().height(110.dp)) { act.dial(BuildConfig.ANM_PHONE) }
+        // Urgent: the ambulance button comes first.
+        val anm: @Composable () -> Unit = { BigButton("📞", "ANM को कॉल करो", "Call ANM", fg = Red, modifier = Modifier.fillMaxWidth().height(110.dp)) { act.dial(BuildConfig.ANM_PHONE) } }
+        val amb: @Composable () -> Unit = { BigButton("🚑", "108 कॉल करो", "Call ambulance 108", fg = Red, modifier = Modifier.fillMaxWidth().height(110.dp)) { act.dial("108") } }
+        if (s.urgent) amb() else anm()
         Spacer(Modifier.height(14.dp))
-        BigButton("🚑", "108 कॉल करो", "Call ambulance 108", fg = Red, modifier = Modifier.fillMaxWidth().height(110.dp)) { act.dial("108") }
+        if (s.urgent) anm() else amb()
         Spacer(Modifier.height(20.dp))
         Text("ठीक है, वापस / Back", fontSize = 18.sp, color = Color.White, modifier = Modifier.clickable { vm.go(Screen.Home) }.padding(16.dp))
     }

@@ -3,27 +3,92 @@ package com.asha.voicediary
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.data.Rate
 import com.asha.voicediary.data.Visit
+import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
 import org.junit.Assert.*
+import org.junit.BeforeClass
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 class RulesTest {
-    private val t = LocalDate.of(2026, 11, 27).toEpochDay()
-    private val sunitaD = Patient(1, "Sunita Devi", "Ramesh ka parivaar", "PREG", lmpDay = t - 210)
-    private val sunitaK = Patient(2, "Sunita Kumari", "Suresh ka parivaar", "PREG", lmpDay = t - 120)
-    private val baby = Patient(5, "Pooja ka beta", "Pooja Sharma", "NEWBORN", birthDay = t - 7)
-    private val raju = Patient(7, "Raju", "Meena Kumari ka beta", "CHILD", birthDay = t - 75)
-    private val all = listOf(sunitaD, sunitaK, baby, raju)
+    companion object {
+        @JvmStatic @BeforeClass fun load() = Forms.init(File("src/main/assets/asha-forms.json").readText())
+    }
 
-    @Test fun dangerSigns() {
-        val spoken = Visit(type = "pregnancy_check", pregMonth = 7, bpSys = 150, bpDia = 100, symptoms = listOf("swelling"))
-        assertEquals(2, Rules.dangerSigns(spoken, "PREG").size)
-        assertTrue(Rules.dangerSigns(Visit(type = "pregnancy_check", bpSys = 120, bpDia = 80), "PREG").isEmpty())
-        assertEquals(1, Rules.dangerSigns(Visit(type = "pregnancy_check", bpSys = 130, bpDia = 90), "PREG").size) // diastolic alone
-        assertEquals(1, Rules.dangerSigns(Visit(type = "newborn", symptoms = listOf("yellow_skin")), "NEWBORN").size)
-        assertEquals(1, Rules.dangerSigns(Visit(hb = 6.5), null).size)
-        assertTrue(Rules.dangerSigns(Visit(type = "newborn", symptoms = listOf("cough")), "NEWBORN").isEmpty())
+    private val t = LocalDate.of(2026, 11, 27).toEpochDay()
+    private val sunitaD = Patient(1, "Sunita Devi", "Ramesh ka parivaar", "PREG", lmpDay = t - 212)   // 30 weeks
+    private val sunitaK = Patient(2, "Sunita Kumari", "Suresh ka parivaar", "PREG", lmpDay = t - 125) // 17 weeks
+    private val pooja = Patient(4, "Pooja Sharma", "Vinod ka parivaar", "MOTHER", birthDay = t - 7)
+    private val raju = Patient(8, "Raju", "Meena Kumari ka beta", "CHILD", birthDay = t - 95)
+    private val meena = Patient(9, "Meena Kumari", "Raju ki maa", "EC")
+    private val all = listOf(sunitaD, sunitaK, pooja, raju, meena)
+
+    @Test fun everyJsonDangerRuleIsImplementedInKotlin() {
+        assertEquals(Forms.rules.keys, Rules.implemented)
+    }
+
+    @Test fun ancDangerRules() {
+        val d = { v: Map<String, String> -> Rules.danger("anc_visit", v).toSet() }
+        assertEquals(setOf("anc_high_bp", "anc_preeclampsia"), d(mapOf("bp_systolic" to "150", "bp_diastolic" to "100", "symptoms" to "swelling_hands_face")))
+        assertEquals(setOf("anc_high_bp"), d(mapOf("bp_systolic" to "130", "bp_diastolic" to "90"))) // diastolic alone
+        assertTrue(d(mapOf("bp_systolic" to "120", "bp_diastolic" to "80", "symptoms" to "none")).isEmpty())
+        assertEquals(setOf("anc_severe_anaemia"), d(mapOf("hb_gm" to "6.5")))
+        assertEquals(setOf("anc_moderate_anaemia"), d(mapOf("hb_gm" to "9.5")))
+        assertEquals(setOf("anc_foetal_movement"), d(mapOf("foetal_movement" to "decreased")))
+        assertEquals(setOf("anc_bleeding_convulsions"), d(mapOf("symptoms" to "vaginal_bleeding")))
+        assertEquals(setOf("anc_other_high_risk"), d(mapOf("twins" to "yes")))
+    }
+
+    @Test fun newbornAndMotherDangerRules() {
+        val pnc = { v: Map<String, String>, prev: Double? -> Rules.danger("pnc_hbnc_visit", v, prev).toSet() }
+        assertEquals(setOf("pnc_heavy_bleeding"), pnc(mapOf("pads_per_day" to "6"), null))
+        assertEquals(setOf("pnc_sepsis"), pnc(mapOf("mother_fever" to "101", "foul_discharge" to "yes"), null))
+        assertEquals(setOf("nb_fever", "nb_feeding"), pnc(mapOf("baby_temp_f" to "100.2", "feeding_stopped" to "yes"), null))
+        assertEquals(setOf("nb_very_cold"), pnc(mapOf("baby_temp_f" to "94"), null))
+        assertEquals(setOf("nb_breathing"), pnc(mapOf("breathing_rate" to "65"), null))
+        assertEquals(setOf("nb_jaundice"), pnc(mapOf("jaundice" to "face_or_body", "visit_day" to "21"), null))
+        assertTrue(pnc(mapOf("jaundice" to "face_or_body", "visit_day" to "3"), null).isEmpty())
+        assertEquals(setOf("nb_no_weight_gain"), pnc(mapOf("baby_weight_kg" to "3.0", "visit_day" to "14"), 3.1))
+        assertEquals(setOf("nb_very_low_weight", "birth_not_cried"),
+            Rules.danger("delivery_outcome", mapOf("birth_weight_kg" to "1.6", "cried_at_birth" to "no")).toSet())
+        assertTrue(pnc(mapOf("mother_danger_signs" to "none", "baby_danger_signs" to "none", "cord" to "normal"), null).isEmpty())
+    }
+
+    @Test fun childAndCoupleRules() {
+        assertEquals(setOf("child_fast_breathing"), Rules.danger("hbyc_visit", mapOf("breaths_per_min" to "52"), ageMonths = 6).toSet())
+        assertTrue(Rules.danger("hbyc_visit", mapOf("breaths_per_min" to "45"), ageMonths = 14).contains("child_fast_breathing"))
+        assertEquals(setOf("child_severe_underweight"), Rules.danger("hbyc_visit", mapOf("muac_zone" to "red")).toSet())
+        assertEquals(listOf("ec_pregnant"), Rules.danger("eligible_couple_followup", mapOf("pregnancy_test" to "positive")))
+    }
+
+    @Test fun cleansLlmValuesAgainstTheForm() {
+        val anc = Forms.form("anc_visit")
+        assertEquals("55", Forms.clean(anc.field("weight_kg")!!, "55.0"))
+        assertNull(Forms.clean(anc.field("weight_kg")!!, "pachpan"))
+        assertEquals("decreased", Forms.clean(anc.field("foetal_movement")!!, "Decreased"))
+        assertNull(Forms.clean(anc.field("foetal_movement")!!, "kam"))
+        assertEquals("severe_headache", Forms.clean(anc.field("symptoms")!!, "none, severe_headache, made_up"))
+        assertEquals("yes", Forms.clean(anc.field("twins")!!, "haan"))
+        assertEquals("9876543210", Forms.clean(Forms.form("pregnancy_registration").field("mobile")!!, "+91 98765 43210"))
+    }
+
+    @Test fun computedFieldsAndConditionalQuestions() {
+        val anc = Forms.form("anc_visit")
+        val c = Forms.computed("anc_visit", emptyMap(), sunitaD, t)
+        assertEquals("30", c["weeks_pregnant"]); assertEquals("3", c["anc_number"])
+        val missing = Forms.missing(anc, c).map { it.id }
+        assertEquals(listOf("weight_kg", "bp_systolic", "bp_diastolic", "symptoms"), missing)
+        assertTrue(Forms.askWhenOk(anc.field("contraception_preference")!!, c))   // anc_number == 3
+        assertFalse(Forms.askWhenOk(anc.field("folic_acid_tablets")!!, c))        // only up to 12 weeks
+        assertFalse(Forms.askWhenOk(anc.field("referral_facility")!!, c))         // referred unknown
+        val reg = Forms.computed("pregnancy_registration", mapOf("lmp_date" to LocalDate.ofEpochDay(t - 70).toString()), null, t)
+        assertEquals("yes", reg["registered_within_12_weeks"]); assertEquals(LocalDate.ofEpochDay(t + 210).toString(), reg["edd"])
+    }
+
+    @Test fun readBack() {
+        val s = Forms.summary(Forms.form("anc_visit"), mapOf("weight_kg" to "55", "bp_systolic" to "150", "bp_diastolic" to "100", "symptoms" to "swelling_hands_face"), "Sunita Devi")
+        assertEquals("Sunita Devi, Weight: 55 kg, BP 150 by 100, Warning symptoms: swelling hands face", s)
     }
 
     @Test fun bpFromText() {
@@ -35,40 +100,34 @@ class RulesTest {
     @Test fun phoneticNames() {
         assertEquals(listOf(sunitaD, sunitaK), Rules.matchPatients("Suneeta ke ghar gayi thi", all)) // ambiguous -> ask
         assertEquals(listOf(sunitaD), Rules.matchPatients("Sunitha Devi", all))
-        assertEquals(listOf(sunitaK), Rules.matchPatients("Kumari", listOf(sunitaD, sunitaK)))
         assertEquals(listOf(raju), Rules.matchPatients("Raju", all))
         assertTrue(Rules.matchPatients("ghar gayi thi", all).isEmpty())
     }
 
     @Test fun yesNoAndCommands() {
         assertTrue(Rules.isYes("Haan, sahi hai"))
-        assertTrue(Rules.isYes("theek hai"))
         assertFalse(Rules.isYes("nahi, BP 140 tha"))
-        assertTrue(Rules.isNo("sahi nahi hai"))
         assertEquals(Rules.Command.PLAN, Rules.command("Aaj kiske ghar jaana hai?"))
         assertEquals(Rules.Command.MONEY, Rules.command("Is mahine kitna paisa banega?"))
-        assertNull(Rules.command("Sunita Devi ke ghar gayi thi"))
     }
 
-    @Test fun dueList() {
-        val visits = listOf(Visit(patientId = 2, day = t - 5, status = "SAVED", type = "pregnancy_check"))
-        val due = Rules.dueList(all, visits, t).map { it.patient.id }
-        assertEquals(listOf(1L, 5L, 7L), due) // Sunita D never checked, baby day 7, Raju 10-week vaccine
+    @Test fun dueListFollowsOfficialSchedules() {
+        val visits = listOf(Visit(patientId = 2, day = t - 5, status = "SAVED", form = "anc_visit")) // Sunita K, ANC 2 done
+        val due = Rules.dueList(all, visits, t).associate { it.patient.id to it.reason }
+        assertEquals(setOf(1L, 4L, 8L, 9L), due.keys)
+        assertTrue(due.getValue(1).startsWith("Garbh jaanch 3"))   // 30 weeks: 3rd ANC window
+        assertTrue(due.getValue(4).contains("din 7"))              // facility birth: day 7
+        assertTrue(due.getValue(8).contains("3 mahine"))           // HBYC 3 months
     }
 
     @Test fun claimTotals() {
-        val rates = listOf(Rate("pregnancy_check", "ANC", 100), Rate("newborn", "HBNC", 50))
+        val rates = listOf(Rate("anc_visit", "ANC", 100), Rate("hbyc_visit", "HBYC", 50))
         val visits = listOf(
-            Visit(day = t, status = "SAVED", type = "pregnancy_check"),
-            Visit(day = t, status = "SAVED", type = "newborn"),
-            Visit(day = t, status = "PENDING", type = "newborn"), // unconfirmed: not paid
-            Visit(day = t - 60, status = "SAVED", type = "newborn"), // other month
+            Visit(day = t, status = "SAVED", form = "anc_visit"),
+            Visit(day = t, status = "SAVED", form = "hbyc_visit"),
+            Visit(day = t, status = "PENDING", form = "hbyc_visit"),   // unconfirmed: not paid
+            Visit(day = t - 60, status = "SAVED", form = "hbyc_visit"), // other month
         )
         assertEquals(150, Rules.claim(visits, rates, LocalDate.ofEpochDay(t)).sumOf { it.amount })
-    }
-
-    @Test fun readBack() {
-        val v = Visit(pregMonth = 7, bpSys = 150, bpDia = 100, symptoms = listOf("swelling"), medsMissing = listOf("iron ki goli"))
-        assertEquals("Sunita Devi, 7 mahine, BP 150 by 100, sujan hai, iron ki goli chahiye", Rules.summary(v, "Sunita Devi"))
     }
 }

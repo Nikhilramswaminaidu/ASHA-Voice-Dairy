@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.asha.voicediary.logic.Forms.init(assets.open("asha-forms.json").bufferedReader().use { it.readText() })
         CoroutineScope(Dispatchers.IO).launch { DemoData.seedIfEmpty(AppDb.get(this@App).dao()) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(Workers.CHANNEL, "Aaj ke visit", NotificationManager.IMPORTANCE_DEFAULT)

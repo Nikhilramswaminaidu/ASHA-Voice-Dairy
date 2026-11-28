@@ -65,4 +65,5 @@ dependencies {
     implementation("com.anthropic:anthropic-java:3.14.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // Android's org.json is a stub in JVM unit tests
 }

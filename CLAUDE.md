@@ -1,6 +1,6 @@
 # ASHA Voice Diary
 
-Native Android app for the Scaler x Wispr Flow "India Runs on Voice" hackathon (Healthcare track). The full feature spec is in `android-app-builder-prompt.md` in this folder. Read it before starting work.
+Native Android app for the Scaler x Wispr Flow "India Runs on Voice" hackathon (Healthcare track). The full feature spec is in `android-app-builder-prompt.md` in this folder. Read it before starting work. Every form, field, spoken Hindi question, danger-sign rule and visit schedule is in `app/src/main/assets/asha-forms.json` (readable version: `asha-form-questions.md`). Use it as the source of truth for the data model and the questions the app asks; danger rules are hand-written in `logic/Rules.kt` and a test checks every JSON rule is implemented.
 
 ## What it is
 A voice-first visit logbook for ASHA workers (India's village health workers). She describes a home visit once, out loud, in Hindi mixed with English, and the app fills every register, flags danger signs, plans her day and builds her monthly incentive claim. Pitch line: "Say it once, filled everywhere."

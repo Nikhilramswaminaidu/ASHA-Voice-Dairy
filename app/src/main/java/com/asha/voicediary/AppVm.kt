@@ -10,24 +10,30 @@ import com.asha.voicediary.data.AppDb
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.data.Rate
 import com.asha.voicediary.data.Visit
+import com.asha.voicediary.logic.DangerRule
+import com.asha.voicediary.logic.Form
+import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
+import com.asha.voicediary.logic.num
+import com.asha.voicediary.voice.Extraction
 import com.asha.voicediary.voice.Extractor
 import com.asha.voicediary.voice.Heard
-import com.asha.voicediary.voice.Meta
 import com.asha.voicediary.voice.Speech
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 sealed interface Screen {
     data object Home : Screen
     data object Patients : Screen
-    data class History(val patientId: Long? = null, val pregOnly: Boolean = false) : Screen
+    data class History(val patientId: Long? = null, val form: String? = null) : Screen
+    data class VisitDetail(val visitId: Long) : Screen
     data object Plan : Screen
     data object Money : Screen
     data object Alerts : Screen
-    data class Danger(val name: String, val reasons: List<String>) : Screen
+    data class Danger(val name: String, val reasons: List<String>, val urgent: Boolean) : Screen
 }
 
 enum class Stage { Idle, Listening, Thinking, Speaking, Saved }
@@ -101,49 +107,45 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (heard.text.isBlank() || !Extractor.available() || !speech.online()) return queue(draft)
 
         stage.value = Stage.Thinking
-        val first = runCatching { Extractor.update(null, heard.text, patients.value) }.getOrNull() ?: return queue(draft)
-        var (v, meta) = first
-        v = v.copy(id = draft.id, transcript = draft.transcript, audioPath = draft.audioPath, day = draft.day, createdAt = draft.createdAt)
+        var x: Extraction = runCatching { Extractor.update(null, emptyMap(), heard.text, patients.value) }.getOrNull() ?: return queue(draft)
+        val form = Forms.form(x.form)
 
         suspend fun apply(speechText: String) {
-            runCatching { Extractor.update(v, speechText, patients.value, meta) }.getOrNull()?.let { (nv, nm) ->
-                v = nv.copy(patientId = v.patientId); meta = nm
-            }
+            runCatching { Extractor.update(form.id, x.values, speechText, patients.value) }.getOrNull()?.let { x = x.copy(values = it.values) }
         }
 
         // Ask to repeat only the garbled part.
-        if (meta.unclear.isNotBlank()) {
-            say("${meta.unclear} saaf nahi suna. Sirf woh phir se boliye.")
-            hearText().takeIf { it.isNotBlank() }?.let { apply("Dobara bola (${meta.unclear}): $it") }
+        if (x.unclear.isNotBlank()) {
+            say("${x.unclear} saaf nahi suna. Sirf woh phir se boliye.")
+            hearText().takeIf { it.isNotBlank() }?.let { apply("Dobara bola (${x.unclear}): $it") }
         }
 
-        // Patient: phonetic match in code; ask when two match.
-        val patient = resolvePatient(meta) ?: run {
+        // Patient: a registration creates a new one; otherwise phonetic match in code, ask when two match.
+        val patient: Patient? = if (form.id == "pregnancy_registration") null else resolvePatient(x, form) ?: run {
             say("Kis ke ghar gayi thi? Naam boliye.")
-            Rules.matchPatients(hearText(), patients.value).singleOrNull()
+            Rules.matchPatients(hearText(), eligible(form)).singleOrNull()
         }
-        if (patient == null) {
+        if (form.id != "pregnancy_registration" && patient == null) {
             say("Naam samajh nahi aaya. Yeh visit baad mein confirm karne ke liye rakh li hai.")
             return queue(draft)
         }
-        v = v.copy(patientId = patient.id)
-        val name = patient.fullName
 
-        // Up to 3 short questions for missing required fields.
-        val missing = Rules.requiredFields(v).filter { f ->
-            !Rules.hasValue(v, f) || (f == "symptoms" && meta.status["symptoms"] == "missing")
-        }
-        missing.take(3).forEach { f ->
-            val q = Rules.question(f, name)
-            say(q)
-            hearText().takeIf { it.isNotBlank() }?.let { apply("Sawal: $q\nJawab: $it") }
+        // Ask the register's spoken question for every required field she didn't say (ask-when rules apply).
+        val asked = mutableSetOf<String>()
+        while (asked.size < 15) {
+            val all = x.values + Forms.computed(form.id, x.values, patient, draft.day)
+            val f = Forms.missing(form, all).firstOrNull { it.id !in asked } ?: break
+            asked += f.id
+            say(f.askHi)
+            hearText().takeIf { it.isNotBlank() }?.let { apply("Sawal (${f.id}): ${f.askHi}\nJawab: $it") }
         }
 
         // Read back, confirm by voice. A correction changes only that field.
+        val name = patient?.fullName ?: x.values["woman_name"] ?: "Nayi mahila"
         repeat(4) {
-            say(Rules.summary(v, name) + ". Sahi hai?")
+            say(Forms.summary(form, x.values, name) + ". Sahi hai?")
             val ans = hearText()
-            if (Rules.isYes(ans)) return save(v, patient)
+            if (Rules.isYes(ans)) return save(form, x.values, patient, draft)
             if (ans.isBlank()) return@repeat
             val correction = if (ans.split(" ").size <= 2) { say("Kya badalna hai?"); hearText() } else ans
             if (correction.isNotBlank()) apply("Sudhaar (correction) — sirf yeh badlo: $correction")
@@ -152,35 +154,62 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         queue(draft)
     }
 
-    private suspend fun resolvePatient(meta: Meta): Patient? {
-        val all = patients.value
-        var options = Rules.matchPatients(meta.heardName, all)
-            .ifEmpty { all.filter { it.id in meta.candidateIds } }
+    /** Patients this form can be about (e.g. PNC → mothers); everyone if none fit. */
+    private fun eligible(form: Form): List<Patient> {
+        val kinds = Forms.kindsFor(form.id)
+        return patients.value.filter { kinds.isEmpty() || it.kind in kinds }.ifEmpty { patients.value }
+    }
+
+    private suspend fun resolvePatient(x: Extraction, form: Form): Patient? {
+        val pool = eligible(form)
+        var options = Rules.matchPatients(x.heardName, pool).ifEmpty { pool.filter { it.id in x.candidateIds } }
         if (options.size > 1) {
-            val ask = options.take(3).joinToString(" ya ") { it.fullName } + "?"
-            say(ask)
-            val ans = hearText()
-            options = Rules.matchPatients(ans, options.take(3))
+            say(options.take(3).joinToString(" ya ") { it.fullName } + "?")
+            options = Rules.matchPatients(hearText(), options.take(3))
         }
         return options.singleOrNull()
     }
 
-    private suspend fun save(v0: Visit, p: Patient) {
-        val missing = Rules.requiredFields(v0).filterNot { Rules.hasValue(v0, it) }
-        val v = v0.copy(status = "SAVED", danger = Rules.dangerSigns(v0, p.kind), flags = missing)
-        dao.save(v)
-        if (v.danger.isNotEmpty()) return showDanger(p.fullName, v.danger)
+    private suspend fun save(form: Form, values: Map<String, String>, p0: Patient?, draft: Visit) {
+        var p = p0
+        if (form.id == "pregnancy_registration") { // PW-1 creates the woman in the village list
+            val name = values["woman_name"] ?: "Nayi mahila"
+            val family = values["husband_name"]?.let { "$it ka parivaar" } ?: "Naya parivaar"
+            val lmp = values["lmp_date"]?.let { LocalDate.parse(it).toEpochDay() }
+            p = Patient(name = name, family = family, kind = "PREG", lmpDay = lmp).let { it.copy(id = dao.savePatient(it)) }
+        }
+        val all = values + Forms.computed(form.id, values, p, draft.day)
+        val prevBabyWeight = visits.value
+            .filter { it.status == "SAVED" && it.patientId == p?.id && it.form == "pnc_hbnc_visit" && it.id != draft.id }
+            .maxByOrNull { it.day }?.values?.num("baby_weight_kg")
+        val ageMonths = p?.birthDay?.let { ((draft.day - it) / 30.4).toInt() }
+        val danger = Rules.danger(form.id, all, prevBabyWeight, ageMonths)
+        dao.save(draft.copy(patientId = p?.id, status = "SAVED", form = form.id, values = all, danger = danger,
+            flags = Forms.missing(form, all).map { it.id }))
+
+        if (form.id == "delivery_outcome" && p != null) { // PW-3: she becomes a mother, the baby joins the list
+            val d = values["delivery_date"]?.let { LocalDate.parse(it).toEpochDay() } ?: draft.day
+            val home = values["delivery_place"] == "home"
+            dao.savePatient(p.copy(kind = "MOTHER", birthDay = d, homeBirth = home))
+            val baby = p.name.substringBefore(' ') + if (values["baby_sex"] == "female") " ki beti" else " ka beta"
+            dao.savePatient(Patient(name = baby, family = p.name, kind = "NEWBORN", birthDay = d, homeBirth = home, motherId = p.id))
+        }
+
+        val fired = danger.mapNotNull { Forms.rules[it] }
+        val refer = fired.filter { it.refer }
+        if (refer.isNotEmpty()) return showDanger(p?.fullName ?: "", refer)
         stage.value = Stage.Saved
         vibrate(100)
         caption.value = "Save ho gaya ✅"
         speech.say("Save ho gaya.")
-        delay(1500)
+        fired.forEach { say(it.sayHi) } // advice and next steps (e.g. anaemia, positive pregnancy test)
+        delay(1200)
     }
 
-    private suspend fun showDanger(name: String, reasons: List<String>) {
-        screen.value = Screen.Danger(name, reasons)
+    private suspend fun showDanger(name: String, rules: List<DangerRule>) {
+        screen.value = Screen.Danger(name, rules.map { it.sayHi }, rules.any { it.severity == "refer_urgent" })
         vibrate(longArrayOf(0, 600, 200, 600, 200, 600))
-        say(Rules.ALERT_LINE)
+        rules.forEach { say(it.sayHi) }
     }
 
     /** Offline / failed: keep the voice note, sync later, never auto-save AI output. */
@@ -189,7 +218,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         Workers.enqueueSync(getApplication())
         // Safety net that needs no internet: a spoken BP over 140/90.
         Rules.bpFromText(v.transcript)?.let { (s, d) ->
-            if (s >= 140 || d >= 90) return showDanger("Is visit", listOf("BP $s/$d (140/90 ya zyada)"))
+            if (s >= 140 || d >= 90) return showDanger("BP $s/$d", listOfNotNull(Forms.rules["anc_high_bp"]))
         }
         say("Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge.")
     }

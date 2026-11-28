@@ -1,0 +1,1543 @@
+{
+  "about": "Questions and fields from official NHM / MoHFW ASHA and ANM formats, prepared for the ASHA Voice Diary app. ask_hi is what the app says aloud when a field is missing. computed fields are never asked. Danger rules must be implemented in code, not by the LLM.",
+  "sources": {
+    "RCH": {
+      "title": "Instruction manual for ANM to record information in RCH register v1.1 (UP NHM, 2014)",
+      "url": "https://upnrhm.gov.in/assets/site-files/downloads/Instruction_manual_for_ANM_to_record_information_in_RCH_register_version_1.1.pdf"
+    },
+    "ANCREG": {
+      "title": "NHSRC resource material: ANC Register",
+      "url": "https://www.nhsrcindia.org/sites/default/files/2021-04/Resource%20Material%20-%20Day%201%20Primary%20Register%20Activity%20-%20ANC%20Register_0.pdf"
+    },
+    "ECREG": {
+      "title": "NHSRC resource material: Eligible Couple & Children Register",
+      "url": "https://nhsrcindia.org/sites/default/files/2021-04/Resource%20Material%20-%20Day%201%20Primary%20Register%20Activity%20-%20Eligible%20Couple%20%20Children%20Register_0.pdf"
+    },
+    "M6": {
+      "title": "ASHA Training Module 6 (MoHFW), HBNC",
+      "url": "https://hbnc-hbyc.mohfw.gov.in/assets/document/ASHA_Training_Module_6.pdf"
+    },
+    "HBNCLEAF": {
+      "title": "HBNC leaflet, revised (NHM Assam)",
+      "url": "https://nhm.assam.gov.in/sites/default/files/swf_utility_folder/departments/nhm_lipl_in_oid_6/menu/document/hbnc_leaflet_revised_eng.pdf"
+    },
+    "PPC": {
+      "title": "Post Partum Care Home Visits for Normal Babies (NHSRC)",
+      "url": "https://nhsrcindia.org/sites/default/files/2021-05/Post%20Partum%20Care%20Home%20Visits%20For%20Normal%20Babies%20English.pdf"
+    },
+    "HBYCJA": {
+      "title": "Job Aid for ASHA on HBYC (MoHFW, 2018)",
+      "url": "https://hbnc-hbyc.mohfw.gov.in/assets/document/English-Job%20Aid%20for%20ASHA%20on%20HBYC.pdf"
+    },
+    "HBYCG": {
+      "title": "HBYC Operational Guidelines (MoHFW, 2018)",
+      "url": "https://hbnc-hbyc.mohfw.gov.in/assets/document/HBYC_Guidelines.pdf"
+    }
+  },
+  "forms": [
+    {
+      "id": "pregnancy_registration",
+      "title": "Pregnancy registration",
+      "register": "RCH register, Pregnant Women section (PW-1)",
+      "when": "Once, as early as possible (ideally within 12 weeks).",
+      "fields": [
+        {
+          "id": "woman_name",
+          "label": "Pregnant woman's name",
+          "ask_hi": "गर्भवती महिला का नाम क्या है?",
+          "type": "text",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "husband_name",
+          "label": "Husband's name",
+          "ask_hi": "पति का नाम क्या है?",
+          "type": "text",
+          "required": false,
+          "source": "RCH",
+          "note": "Write 'Not applicable' if not disclosed."
+        },
+        {
+          "id": "age_years",
+          "label": "Age",
+          "ask_hi": "उनकी उम्र कितनी है?",
+          "type": "number",
+          "required": true,
+          "source": "RCH",
+          "unit": "years"
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile number (self, husband or family)",
+          "ask_hi": "मोबाइल नंबर क्या है? उनका, पति का या घर में किसी का?",
+          "type": "phone",
+          "required": true,
+          "source": "RCH",
+          "note": "Mandatory in the RCH register. Use made-up numbers in the demo."
+        },
+        {
+          "id": "lmp_date",
+          "label": "Last menstrual period (LMP)",
+          "ask_hi": "आखिरी माहवारी किस तारीख को हुई थी?",
+          "type": "date",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "edd",
+          "label": "Expected date of delivery",
+          "ask_hi": "",
+          "type": "date",
+          "required": false,
+          "source": "RCH",
+          "computed": "lmp_date + 280 days"
+        },
+        {
+          "id": "weeks_at_registration",
+          "label": "Weeks pregnant at registration",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "unit": "weeks",
+          "computed": "completed weeks from lmp_date to today"
+        },
+        {
+          "id": "registered_within_12_weeks",
+          "label": "Registered within 12 weeks",
+          "ask_hi": "",
+          "type": "boolean",
+          "required": false,
+          "source": "RCH",
+          "computed": "weeks_at_registration <= 12"
+        },
+        {
+          "id": "weight_kg",
+          "label": "Weight at registration",
+          "ask_hi": "उनका वज़न कितना है?",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "unit": "kg"
+        },
+        {
+          "id": "total_pregnancies",
+          "label": "Total number of pregnancies including this one",
+          "ask_hi": "यह कौन सी बार गर्भ है?",
+          "type": "number",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "past_complications",
+          "label": "Complications in the last two pregnancies",
+          "ask_hi": "पिछली डिलीवरी में कोई दिक्कत हुई थी? जैसे दौरे, ज़्यादा खून बहना, ऑपरेशन, बच्चा मरा पैदा हुआ?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "convulsions",
+            "bleeding_before_delivery_APH",
+            "high_bp_PIH",
+            "repeated_abortion",
+            "stillbirth",
+            "congenital_anomaly",
+            "caesarean",
+            "blood_transfusion",
+            "twins",
+            "obstructed_labour",
+            "bleeding_after_delivery_PPH",
+            "other",
+            "none"
+          ],
+          "ask_when": "total_pregnancies > 1"
+        },
+        {
+          "id": "past_illness",
+          "label": "Past illness",
+          "ask_hi": "क्या उन्हें पहले से कोई बीमारी है? जैसे टीबी, शुगर, बीपी, दिल की बीमारी, दौरे, दमा?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "tb",
+            "diabetes",
+            "hypertension",
+            "heart_disease",
+            "epilepsy",
+            "asthma",
+            "hepatitis_b",
+            "other",
+            "none"
+          ],
+          "note": "The RCH manual says HIV-positive status is never written in the register. Do not store it; mark high risk and refer instead."
+        },
+        {
+          "id": "planned_delivery_place",
+          "label": "Where she plans to deliver",
+          "ask_hi": "डिलीवरी कहाँ कराने का सोचा है?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "district_hospital",
+            "chc",
+            "phc",
+            "sub_centre",
+            "other_public",
+            "accredited_private",
+            "other_private",
+            "home"
+          ]
+        },
+        {
+          "id": "mcp_card_given",
+          "label": "MCP card given",
+          "ask_hi": "क्या उन्हें माँ-बच्चा सुरक्षा कार्ड (MCP कार्ड) मिल गया?",
+          "type": "boolean",
+          "required": false,
+          "source": "ANCREG"
+        }
+      ]
+    },
+    {
+      "id": "anc_visit",
+      "title": "Pregnancy check-up (ANC) visit",
+      "register": "RCH register, PW-2 (ANC visits)",
+      "when": "4 visits: 1st within 12 weeks, 2nd at 14-26 weeks, 3rd at 28-34 weeks, 4th from 36 weeks to term. At least 4 weeks apart.",
+      "fields": [
+        {
+          "id": "woman_id",
+          "label": "Which pregnant woman",
+          "ask_hi": "आप किसके घर गईं?",
+          "type": "patient_ref",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "visit_date",
+          "label": "Date of visit",
+          "ask_hi": "",
+          "type": "date",
+          "required": false,
+          "source": "RCH",
+          "computed": "today unless she says otherwise"
+        },
+        {
+          "id": "weeks_pregnant",
+          "label": "Completed weeks of pregnancy",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "unit": "weeks",
+          "computed": "from lmp_date"
+        },
+        {
+          "id": "anc_number",
+          "label": "ANC visit number (1-4)",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "computed": "from weeks_pregnant window"
+        },
+        {
+          "id": "weight_kg",
+          "label": "Weight",
+          "ask_hi": "उनका वज़न कितना था?",
+          "type": "number",
+          "required": true,
+          "source": "RCH",
+          "unit": "kg"
+        },
+        {
+          "id": "bp_systolic",
+          "label": "Blood pressure, upper number",
+          "ask_hi": "बीपी कितना था? ऊपर वाला नंबर?",
+          "type": "number",
+          "required": true,
+          "source": "RCH",
+          "unit": "mmHg",
+          "note": "Parse '150 by 100', '150 over 100', 'dedh sau by sau' into systolic and diastolic."
+        },
+        {
+          "id": "bp_diastolic",
+          "label": "Blood pressure, lower number",
+          "ask_hi": "और नीचे वाला नंबर?",
+          "type": "number",
+          "required": true,
+          "source": "RCH",
+          "unit": "mmHg"
+        },
+        {
+          "id": "hb_gm",
+          "label": "Haemoglobin",
+          "ask_hi": "खून की जाँच में एचबी कितना आया?",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "unit": "g/dl"
+        },
+        {
+          "id": "urine_albumin",
+          "label": "Urine albumin (protein)",
+          "ask_hi": "पेशाब की जाँच में प्रोटीन (एल्ब्यूमिन) आया?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "absent",
+            "present",
+            "2_plus_or_more",
+            "not_done"
+          ]
+        },
+        {
+          "id": "urine_sugar",
+          "label": "Urine sugar",
+          "ask_hi": "पेशाब में शुगर आई?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "absent",
+            "present",
+            "not_done"
+          ]
+        },
+        {
+          "id": "tetanus_dose",
+          "label": "Tetanus injection given today",
+          "ask_hi": "आज टिटनेस का टीका लगा? पहला, दूसरा या बूस्टर?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "tt1",
+            "tt2",
+            "booster",
+            "not_given",
+            "not_applicable"
+          ],
+          "note": "Sources name TT; current programmes use Td. Label it as your state does."
+        },
+        {
+          "id": "folic_acid_tablets",
+          "label": "Folic acid tablets given",
+          "ask_hi": "फोलिक एसिड की कितनी गोलियाँ दीं?",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "ask_when": "weeks_pregnant <= 12"
+        },
+        {
+          "id": "ifa_tablets",
+          "label": "Iron (IFA) tablets given",
+          "ask_hi": "आयरन की कितनी गोलियाँ दीं?",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "ask_when": "weeks_pregnant > 12",
+          "note": "Normal course is 100 tablets (1 a day). If Hb 9-11, 200 tablets (2 a day)."
+        },
+        {
+          "id": "foetal_movement",
+          "label": "Baby's movements",
+          "ask_hi": "बच्चा पेट में ठीक से हिलता-डुलता है?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "normal",
+            "increased",
+            "decreased",
+            "absent"
+          ],
+          "ask_when": "weeks_pregnant >= 20",
+          "note": "The RCH manual gives no start week; 20 weeks is an assumption."
+        },
+        {
+          "id": "symptoms",
+          "label": "Warning symptoms",
+          "ask_hi": "कोई तकलीफ़ है? जैसे खून आना, तेज़ सिरदर्द, धुंधला दिखना, हाथ-मुँह पर सूजन, दौरे, बदबूदार पानी, तेज़ पेट दर्द, बुखार?",
+          "type": "multi_choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "vaginal_bleeding",
+            "severe_headache",
+            "blurred_vision",
+            "swelling_hands_face",
+            "convulsions",
+            "foul_discharge",
+            "severe_abdominal_pain",
+            "fever",
+            "none"
+          ]
+        },
+        {
+          "id": "twins",
+          "label": "Twins known",
+          "ask_hi": "क्या जुड़वाँ बच्चे बताए गए हैं?",
+          "type": "boolean",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "contraception_preference",
+          "label": "Family planning choice after delivery",
+          "ask_hi": "डिलीवरी के बाद कौन सा परिवार नियोजन तरीका अपनाना चाहेंगी?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "ppiucd",
+            "female_sterilisation_pps",
+            "male_sterilisation",
+            "condom",
+            "traditional",
+            "other",
+            "cant_decide",
+            "none"
+          ],
+          "ask_when": "anc_number == 3"
+        },
+        {
+          "id": "referred",
+          "label": "Referred to a facility",
+          "ask_hi": "क्या उन्हें अस्पताल भेजा?",
+          "type": "boolean",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "referral_facility",
+          "label": "Referral facility",
+          "ask_hi": "किस अस्पताल भेजा?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "phc",
+            "chc",
+            "district_hospital",
+            "private",
+            "other"
+          ],
+          "ask_when": "referred == yes"
+        }
+      ]
+    },
+    {
+      "id": "delivery_outcome",
+      "title": "Delivery and newborn at birth",
+      "register": "RCH register, PW-3",
+      "when": "Once, after delivery.",
+      "fields": [
+        {
+          "id": "woman_id",
+          "label": "Mother",
+          "ask_hi": "किसकी डिलीवरी हुई?",
+          "type": "patient_ref",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "delivery_date",
+          "label": "Date of delivery",
+          "ask_hi": "डिलीवरी किस तारीख को हुई?",
+          "type": "date",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "delivery_time",
+          "label": "Time of delivery",
+          "ask_hi": "किस समय हुई?",
+          "type": "time",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "delivery_place",
+          "label": "Place of delivery",
+          "ask_hi": "डिलीवरी कहाँ हुई?",
+          "type": "choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "district_hospital",
+            "chc",
+            "phc",
+            "sub_centre",
+            "accredited_private",
+            "private",
+            "home",
+            "other"
+          ]
+        },
+        {
+          "id": "conducted_by",
+          "label": "Who conducted it",
+          "ask_hi": "डिलीवरी किसने कराई?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "anm",
+            "lhv",
+            "doctor",
+            "staff_nurse",
+            "relative",
+            "other"
+          ]
+        },
+        {
+          "id": "delivery_type",
+          "label": "Type of delivery",
+          "ask_hi": "नॉर्मल हुई या ऑपरेशन से?",
+          "type": "choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "normal",
+            "assisted",
+            "caesarean"
+          ]
+        },
+        {
+          "id": "delivery_complications",
+          "label": "Complications during delivery",
+          "ask_hi": "डिलीवरी में कोई दिक्कत हुई? ज़्यादा खून, आँवल न निकलना?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "pph_heavy_bleeding",
+            "retained_placenta",
+            "obstructed",
+            "prolapsed_cord",
+            "other",
+            "none"
+          ]
+        },
+        {
+          "id": "live_births",
+          "label": "Number of live births",
+          "ask_hi": "कितने बच्चे जीवित पैदा हुए?",
+          "type": "number",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "stillbirths",
+          "label": "Number of stillbirths",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "baby_sex",
+          "label": "Baby's sex",
+          "ask_hi": "बेटा हुआ या बेटी?",
+          "type": "choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "male",
+            "female"
+          ]
+        },
+        {
+          "id": "term",
+          "label": "Full term or preterm",
+          "ask_hi": "बच्चा पूरे दिनों का था या जल्दी पैदा हुआ?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "full_term",
+            "preterm"
+          ]
+        },
+        {
+          "id": "cried_at_birth",
+          "label": "Cried immediately at birth",
+          "ask_hi": "पैदा होते ही बच्चा रोया था?",
+          "type": "boolean",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "birth_weight_kg",
+          "label": "Birth weight",
+          "ask_hi": "बच्चे का वज़न कितना था?",
+          "type": "number",
+          "required": true,
+          "source": "RCH",
+          "unit": "kg"
+        },
+        {
+          "id": "breastfed_within_1h",
+          "label": "Breastfed within 1 hour",
+          "ask_hi": "एक घंटे के अंदर माँ का दूध पिलाया?",
+          "type": "boolean",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "birth_defect",
+          "label": "Visible birth defect",
+          "ask_hi": "बच्चे में कोई जन्मजात कमी दिखी? जैसे कटा होंठ, टेढ़ा पैर?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "cleft_lip_palate",
+            "neural_tube_defect",
+            "club_foot",
+            "hydrocephalus",
+            "imperforate_anus",
+            "downs_syndrome",
+            "other",
+            "none"
+          ]
+        },
+        {
+          "id": "birth_doses",
+          "label": "Birth vaccines and vitamin K",
+          "ask_hi": "जन्म के टीके लगे? बीसीजी, पोलियो की ज़ीरो खुराक, हेपेटाइटिस बी, विटामिन के?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "bcg",
+            "opv_0",
+            "hep_b_0",
+            "vitamin_k",
+            "none"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pnc_hbnc_visit",
+      "title": "Home visit after delivery: mother and newborn (PNC / HBNC)",
+      "register": "RCH register PW-4 / PW-4A and the HBNC home visit format",
+      "when": "Home birth: days 1, 3, 7, 14, 21, 28, 42. Facility birth: days 3, 7, 14, 21, 28, 42. Sick, SNCU-discharged or low-birth-weight babies get extra visits at 3, 6, 9, 12 months.",
+      "fields": [
+        {
+          "id": "mother_id",
+          "label": "Mother",
+          "ask_hi": "किसके घर गईं?",
+          "type": "patient_ref",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "visit_day",
+          "label": "Day after birth",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "RCH",
+          "computed": "days since delivery_date"
+        },
+        {
+          "id": "pads_per_day",
+          "label": "Pads or cloths changed per day",
+          "ask_hi": "माँ दिन में कितने पैड या कपड़े बदल रही है?",
+          "type": "number",
+          "required": true,
+          "source": "M6",
+          "note": "More than 5 pads a day, or more than one thick cloth soaked, means heavy bleeding (Module 6)."
+        },
+        {
+          "id": "mother_fever",
+          "label": "Mother has fever",
+          "ask_hi": "माँ को बुखार है? थर्मामीटर में कितना आया?",
+          "type": "number",
+          "required": false,
+          "source": "HBNCLEAF",
+          "unit": "°F"
+        },
+        {
+          "id": "foul_discharge",
+          "label": "Foul-smelling discharge",
+          "ask_hi": "नीचे से बदबूदार पानी आ रहा है?",
+          "type": "boolean",
+          "required": false,
+          "source": "M6"
+        },
+        {
+          "id": "mother_danger_signs",
+          "label": "Mother's danger signs",
+          "ask_hi": "माँ को दौरे, बेहोशी, अजीब बोलना, तेज़ सिरदर्द, धुंधला दिखना, साँस में तकलीफ़ या तेज़ पेट दर्द है?",
+          "type": "multi_choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "fits_or_abnormal_speech",
+            "unconscious",
+            "severe_headache_blurred_vision",
+            "difficulty_breathing",
+            "severe_abdominal_pain",
+            "none"
+          ]
+        },
+        {
+          "id": "meals_per_day",
+          "label": "Mother's full meals in 24 hours",
+          "ask_hi": "माँ दिन में कितनी बार पूरा खाना खा रही है?",
+          "type": "number",
+          "required": false,
+          "source": "M6",
+          "note": "From the Module 6 home visit form (Annexe 6, p.70); not verified verbatim. Advise more food if fewer than 4."
+        },
+        {
+          "id": "breastfeeding_problem",
+          "label": "Breastfeeding problems",
+          "ask_hi": "दूध पिलाने में कोई दिक्कत? दूध नहीं आ रहा, कम लगता है, निप्पल फटे, स्तन में दर्द या सूजन?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "M6",
+          "options": [
+            "no_milk",
+            "feels_insufficient",
+            "cracked_nipples",
+            "painful_or_engorged_breasts",
+            "none"
+          ]
+        },
+        {
+          "id": "ifa_tablets",
+          "label": "Iron tablets given to mother",
+          "ask_hi": "माँ को आयरन की कितनी गोलियाँ दीं?",
+          "type": "number",
+          "required": false,
+          "source": "RCH"
+        },
+        {
+          "id": "contraception_method",
+          "label": "Family planning method adopted",
+          "ask_hi": "कोई परिवार नियोजन तरीका अपनाया?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "iucd",
+            "condom",
+            "female_sterilisation",
+            "male_sterilisation",
+            "none",
+            "other"
+          ],
+          "ask_when": "visit_day >= 42"
+        },
+        {
+          "id": "baby_weight_kg",
+          "label": "Baby's weight",
+          "ask_hi": "बच्चे का वज़न कितना है?",
+          "type": "number",
+          "required": true,
+          "source": "M6",
+          "unit": "kg",
+          "ask_when": "visit_day in [1,2,7,14,21,28,42]"
+        },
+        {
+          "id": "baby_temp_f",
+          "label": "Baby's temperature",
+          "ask_hi": "बच्चे का तापमान कितना है?",
+          "type": "number",
+          "required": true,
+          "source": "M6",
+          "unit": "°F"
+        },
+        {
+          "id": "feeding",
+          "label": "Baby feeding",
+          "ask_hi": "बच्चा ठीक से दूध पी रहा है? दिन-रात में कितनी बार?",
+          "type": "number",
+          "required": true,
+          "source": "M6",
+          "note": "Expected 8-10 feeds in 24 hours. Ask whether feeding is less or has stopped."
+        },
+        {
+          "id": "feeding_stopped",
+          "label": "Feeding less or stopped",
+          "ask_hi": "क्या बच्चे ने दूध पीना कम कर दिया या बंद कर दिया?",
+          "type": "boolean",
+          "required": true,
+          "source": "M6"
+        },
+        {
+          "id": "urine_times",
+          "label": "Times baby passed urine in 24 hours",
+          "ask_hi": "बच्चा दिन में कितनी बार पेशाब करता है?",
+          "type": "number",
+          "required": false,
+          "source": "M6",
+          "note": "Fewer than 6 times a day suggests not enough milk (Module 6 p.55)."
+        },
+        {
+          "id": "breathing_rate",
+          "label": "Breaths per minute",
+          "ask_hi": "बच्चे की एक मिनट में कितनी साँसें गिनीं?",
+          "type": "number",
+          "required": false,
+          "source": "HBNCLEAF",
+          "unit": "per minute"
+        },
+        {
+          "id": "chest_indrawing",
+          "label": "Chest indrawing",
+          "ask_hi": "साँस लेते समय पसली अंदर धँसती है?",
+          "type": "boolean",
+          "required": true,
+          "source": "HBNCLEAF"
+        },
+        {
+          "id": "jaundice",
+          "label": "Yellow skin or eyes",
+          "ask_hi": "बच्चे की त्वचा या आँखें पीली हैं? हथेली और तलवे भी पीले हैं?",
+          "type": "choice",
+          "required": true,
+          "source": "HBNCLEAF",
+          "options": [
+            "none",
+            "face_or_body",
+            "palms_and_soles"
+          ]
+        },
+        {
+          "id": "cord",
+          "label": "Umbilical cord",
+          "ask_hi": "नाल ठीक है? खून, मवाद, लाली या सूजन?",
+          "type": "choice",
+          "required": false,
+          "source": "HBNCLEAF",
+          "options": [
+            "normal",
+            "bleeding",
+            "pus_or_redness_or_swelling"
+          ]
+        },
+        {
+          "id": "eyes",
+          "label": "Eyes",
+          "ask_hi": "आँखें ठीक हैं? मवाद या सूजन?",
+          "type": "choice",
+          "required": false,
+          "source": "M6",
+          "options": [
+            "normal",
+            "pus",
+            "swollen_with_pus"
+          ]
+        },
+        {
+          "id": "skin_pustules",
+          "label": "Skin pustules",
+          "ask_hi": "त्वचा पर फुंसियाँ हैं? दस से ज़्यादा?",
+          "type": "choice",
+          "required": false,
+          "source": "HBNCLEAF",
+          "options": [
+            "none",
+            "fewer_than_10",
+            "more_than_10_or_large_boil"
+          ]
+        },
+        {
+          "id": "cry",
+          "label": "Cry",
+          "ask_hi": "बच्चा कैसे रोता है? ज़ोर से, धीमे, या बिल्कुल नहीं?",
+          "type": "choice",
+          "required": false,
+          "source": "M6",
+          "options": [
+            "normal",
+            "weak",
+            "absent"
+          ]
+        },
+        {
+          "id": "baby_danger_signs",
+          "label": "Other baby danger signs",
+          "ask_hi": "बच्चा सुस्त है, ढीला पड़ा है, दौरे पड़ते हैं, पेट फूला और बार-बार उल्टी, होंठ नीले, या कहीं से खून?",
+          "type": "multi_choice",
+          "required": true,
+          "source": "HBNCLEAF",
+          "options": [
+            "lethargic_or_limp",
+            "convulsions",
+            "abdominal_distension_with_vomiting",
+            "bluish_lips_or_tongue",
+            "bleeding_any_site",
+            "pallor",
+            "none"
+          ]
+        },
+        {
+          "id": "referred",
+          "label": "Referred",
+          "ask_hi": "क्या माँ या बच्चे को अस्पताल भेजा?",
+          "type": "boolean",
+          "required": false,
+          "source": "RCH"
+        }
+      ]
+    },
+    {
+      "id": "hbyc_visit",
+      "title": "Young child home visit (HBYC)",
+      "register": "HBYC home visit card",
+      "when": "At 3, 6, 9, 12 and 15 months.",
+      "fields": [
+        {
+          "id": "child_id",
+          "label": "Which child",
+          "ask_hi": "किस बच्चे के घर गईं?",
+          "type": "patient_ref",
+          "required": true,
+          "source": "HBYCG"
+        },
+        {
+          "id": "visit_month",
+          "label": "Visit (3, 6, 9, 12 or 15 months)",
+          "ask_hi": "",
+          "type": "number",
+          "required": false,
+          "source": "HBYCG",
+          "computed": "from child's date of birth"
+        },
+        {
+          "id": "has_mcp_card",
+          "label": "Mother has MCP card",
+          "ask_hi": "माँ के पास MCP कार्ड है?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG"
+        },
+        {
+          "id": "weight_kg",
+          "label": "Child's weight",
+          "ask_hi": "बच्चे का वज़न कितना है?",
+          "type": "number",
+          "required": false,
+          "source": "HBYCG",
+          "unit": "kg"
+        },
+        {
+          "id": "growth_zone",
+          "label": "Growth chart zone",
+          "ask_hi": "MCP कार्ड में वज़न किस रंग में है? हरा, पीला या लाल?",
+          "type": "choice",
+          "required": true,
+          "source": "HBYCG",
+          "options": [
+            "green",
+            "yellow",
+            "red",
+            "not_recorded"
+          ],
+          "note": "Red = severe underweight; refer to NRC. A curve falling into a lower band also needs referral."
+        },
+        {
+          "id": "breastfeeding",
+          "label": "Breastfeeding",
+          "ask_hi": "बच्चा अभी भी माँ का दूध पी रहा है?",
+          "type": "boolean",
+          "required": true,
+          "source": "HBYCG",
+          "note": "Only breast milk until 6 months."
+        },
+        {
+          "id": "complementary_meals",
+          "label": "Meals of solid food per day",
+          "ask_hi": "बच्चा दिन में कितनी बार खाना खाता है?",
+          "type": "number",
+          "required": false,
+          "source": "HBYCG",
+          "ask_when": "visit_month >= 6"
+        },
+        {
+          "id": "complementary_amount",
+          "label": "Amount per meal",
+          "ask_hi": "हर बार कितना खाता है? कितने चम्मच या कटोरी?",
+          "type": "text",
+          "required": false,
+          "source": "HBYCJA",
+          "ask_when": "visit_month >= 6",
+          "note": "Guide: 6 m 2-3 tbsp, 7-9 m half katori, 10-12 m 3/4 to 1 katori, 13-15 m 1 katori (job aid; 1 katori = 200 ml). The guidelines use cups (250 ml); pick one."
+        },
+        {
+          "id": "immunisation_up_to_date",
+          "label": "Vaccines up to date for age",
+          "ask_hi": "उम्र के हिसाब से सारे टीके लग गए?",
+          "type": "boolean",
+          "required": true,
+          "source": "HBYCG"
+        },
+        {
+          "id": "vitamin_a",
+          "label": "Vitamin A given",
+          "ask_hi": "विटामिन ए की खुराक मिली?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCJA",
+          "ask_when": "visit_month >= 9"
+        },
+        {
+          "id": "ifa_syrup",
+          "label": "IFA syrup bottle given and used",
+          "ask_hi": "आयरन सिरप की बोतल दी? हफ्ते में दो बार दे रहे हैं?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG",
+          "ask_when": "visit_month >= 6",
+          "note": "1 ml twice a week after food; new bottle every 6 months."
+        },
+        {
+          "id": "ors_given",
+          "label": "ORS packet given",
+          "ask_hi": "ओआरएस का पैकेट दिया और बनाना सिखाया?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG",
+          "ask_when": "visit_month >= 6"
+        },
+        {
+          "id": "handwashing_counselled",
+          "label": "Hand-washing counselled",
+          "ask_hi": "हाथ धोने के बारे में बताया?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG"
+        },
+        {
+          "id": "play_counselled",
+          "label": "Play and communication counselled",
+          "ask_hi": "बच्चे से खेलने और बात करने के बारे में बताया?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG"
+        },
+        {
+          "id": "recent_illness",
+          "label": "Illness in the last 15 days",
+          "ask_hi": "पिछले 15 दिनों में दस्त, खाँसी, तेज़ साँस या बुखार हुआ?",
+          "type": "multi_choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "diarrhoea",
+            "cough_or_fast_breathing",
+            "fever",
+            "none"
+          ]
+        },
+        {
+          "id": "breaths_per_min",
+          "label": "Breaths per minute",
+          "ask_hi": "एक मिनट में कितनी साँसें गिनीं?",
+          "type": "number",
+          "required": false,
+          "source": "HBYCG",
+          "ask_when": "recent_illness includes cough_or_fast_breathing"
+        },
+        {
+          "id": "child_danger_signs",
+          "label": "Child danger signs",
+          "ask_hi": "बच्चा कुछ पी नहीं पा रहा, सब उल्टी कर देता है, दौरे, बहुत सुस्त, पसली धँसना, दोनों पैरों में सूजन, या मल में खून?",
+          "type": "multi_choice",
+          "required": true,
+          "source": "HBYCG",
+          "options": [
+            "cannot_drink_or_feed",
+            "vomits_everything",
+            "convulsions",
+            "very_sleepy_or_unconscious",
+            "chest_indrawing",
+            "swelling_both_feet",
+            "blood_in_stool",
+            "none"
+          ]
+        },
+        {
+          "id": "muac_zone",
+          "label": "MUAC tape colour",
+          "ask_hi": "बाँह की पट्टी (MUAC) किस रंग पर आई?",
+          "type": "choice",
+          "required": false,
+          "source": "HBYCG",
+          "options": [
+            "green",
+            "yellow",
+            "red",
+            "not_measured"
+          ],
+          "ask_when": "visit_month >= 6"
+        },
+        {
+          "id": "referred",
+          "label": "Referred to hospital",
+          "ask_hi": "क्या बच्चे को अस्पताल भेजा?",
+          "type": "boolean",
+          "required": false,
+          "source": "HBYCG"
+        }
+      ]
+    },
+    {
+      "id": "eligible_couple_followup",
+      "title": "Eligible couple monthly visit (family planning)",
+      "register": "RCH register EC-1 / EC-2 and the Eligible Couple register",
+      "when": "Monthly, April to March, for currently married couples where the wife is 15-44. Stops after confirmed sterilisation.",
+      "fields": [
+        {
+          "id": "woman_id",
+          "label": "Which woman",
+          "ask_hi": "किसके घर गईं?",
+          "type": "patient_ref",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "living_children",
+          "label": "Living children (boys, girls)",
+          "ask_hi": "कितने बच्चे हैं? कितने बेटे, कितनी बेटियाँ?",
+          "type": "text",
+          "required": false,
+          "source": "ECREG"
+        },
+        {
+          "id": "youngest_child_age",
+          "label": "Age of youngest child",
+          "ask_hi": "सबसे छोटा बच्चा कितने साल या महीने का है?",
+          "type": "text",
+          "required": false,
+          "source": "ECREG"
+        },
+        {
+          "id": "contraceptive_in_use",
+          "label": "Family planning method in use",
+          "ask_hi": "अभी कौन सा परिवार नियोजन तरीका इस्तेमाल कर रहे हैं?",
+          "type": "multi_choice",
+          "required": true,
+          "source": "RCH",
+          "options": [
+            "condom",
+            "oral_pills",
+            "copper_t_380a",
+            "copper_t_375",
+            "female_sterilisation",
+            "male_sterilisation",
+            "emergency_pill",
+            "none",
+            "other"
+          ],
+          "note": "Emergency pills are not a regular method."
+        },
+        {
+          "id": "pregnancy_suspected",
+          "label": "Pregnancy suspected",
+          "ask_hi": "क्या इस महीने माहवारी नहीं आई या गर्भ का शक है?",
+          "type": "boolean",
+          "required": true,
+          "source": "RCH"
+        },
+        {
+          "id": "pregnancy_test",
+          "label": "Pregnancy test result",
+          "ask_hi": "प्रेगनेंसी जाँच की? क्या आया?",
+          "type": "choice",
+          "required": false,
+          "source": "RCH",
+          "options": [
+            "positive",
+            "negative",
+            "not_done"
+          ],
+          "ask_when": "pregnancy_suspected == yes",
+          "note": "Positive: start pregnancy_registration."
+        },
+        {
+          "id": "reason_not_using",
+          "label": "Reason for not using a method",
+          "ask_hi": "कोई तरीका क्यों नहीं अपना रहे?",
+          "type": "text",
+          "required": false,
+          "source": "ECREG",
+          "ask_when": "contraceptive_in_use == none"
+        }
+      ]
+    }
+  ],
+  "danger_rules": [
+    {
+      "id": "anc_high_bp",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "bp_systolic >= 140 or bp_diastolic >= 90",
+      "severity": "refer_today",
+      "say_hi": "बीपी बहुत ज़्यादा है। यह खतरे का संकेत है। आज ही ANM दीदी या अस्पताल भेजें।",
+      "source": "RCH"
+    },
+    {
+      "id": "anc_preeclampsia",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "(bp_systolic >= 140 or bp_diastolic >= 90) and (urine_albumin == '2_plus_or_more' or symptoms has any ['severe_headache','blurred_vision','swelling_hands_face'])",
+      "severity": "refer_urgent",
+      "say_hi": "बीपी ज़्यादा है और साथ में सूजन, सिरदर्द या पेशाब में प्रोटीन है। यह बहुत गंभीर है। तुरंत 108 बुलाएँ।",
+      "source": "RCH; M6 p.30-31"
+    },
+    {
+      "id": "anc_severe_anaemia",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "hb_gm < 7",
+      "severity": "refer_today",
+      "say_hi": "खून की बहुत ज़्यादा कमी है। आज ही अस्पताल भेजें।",
+      "source": "RCH; M6 p.28"
+    },
+    {
+      "id": "anc_moderate_anaemia",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "hb_gm >= 7 and hb_gm < 11",
+      "severity": "advise",
+      "say_hi": "खून की कमी है। आयरन की दो गोली रोज़ देनी हैं और ANM दीदी को बताएँ।",
+      "source": "RCH; M6 p.28"
+    },
+    {
+      "id": "anc_bleeding_convulsions",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "symptoms has any ['vaginal_bleeding','convulsions']",
+      "severity": "refer_urgent",
+      "say_hi": "खून आना या दौरे पड़ना बहुत खतरनाक है। तुरंत 108 बुलाएँ।",
+      "source": "RCH; M6 p.30-31"
+    },
+    {
+      "id": "anc_foetal_movement",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "foetal_movement in ['decreased','absent']",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चे का हिलना कम या बंद है। तुरंत अस्पताल ले जाएँ।",
+      "source": "RCH; M6 p.30"
+    },
+    {
+      "id": "anc_other_high_risk",
+      "applies_to": [
+        "anc_visit"
+      ],
+      "condition": "symptoms has any ['foul_discharge','severe_abdominal_pain'] or twins == yes",
+      "severity": "refer_today",
+      "say_hi": "यह ज़्यादा जोखिम वाला गर्भ है। ANM दीदी को आज बताएँ और अस्पताल में जाँच कराएँ।",
+      "source": "RCH"
+    },
+    {
+      "id": "pnc_heavy_bleeding",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "pads_per_day > 5",
+      "severity": "refer_urgent",
+      "say_hi": "माँ का खून बहुत ज़्यादा बह रहा है। तुरंत 108 बुलाएँ।",
+      "source": "M6 p.39"
+    },
+    {
+      "id": "pnc_sepsis",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "mother_fever > 102 or (mother_fever > 100 and foul_discharge == yes)",
+      "severity": "refer_today",
+      "say_hi": "माँ को तेज़ बुखार और संक्रमण के लक्षण हैं। आज ही अस्पताल भेजें।",
+      "source": "HBNCLEAF; M6 p.39"
+    },
+    {
+      "id": "pnc_mother_danger",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "mother_danger_signs has any except 'none'",
+      "severity": "refer_urgent",
+      "say_hi": "माँ में खतरे के लक्षण हैं। तुरंत 108 बुलाएँ।",
+      "source": "RCH; HBNCLEAF; M6 p.39"
+    },
+    {
+      "id": "nb_very_low_weight",
+      "applies_to": [
+        "delivery_outcome",
+        "pnc_hbnc_visit"
+      ],
+      "condition": "birth_weight_kg < 1.8 or (visit_day <= 2 and baby_weight_kg < 1.8)",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चे का वज़न 1.8 किलो से कम है। तुरंत बड़े अस्पताल (SNCU) भेजें।",
+      "source": "M6 p.46, 49; HBNCLEAF"
+    },
+    {
+      "id": "nb_low_weight",
+      "applies_to": [
+        "delivery_outcome",
+        "pnc_hbnc_visit"
+      ],
+      "condition": "weight between 1.8 and 2.5 kg",
+      "severity": "advise",
+      "say_hi": "बच्चे का वज़न कम है। उसे गर्म रखें, बार-बार दूध पिलाएँ और ज़्यादा बार देखने आएँ।",
+      "source": "M6 p.46; HBNCLEAF"
+    },
+    {
+      "id": "nb_no_weight_gain",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "baby_weight_kg <= previous baby_weight_kg (after day 7)",
+      "severity": "refer_today",
+      "say_hi": "बच्चे का वज़न नहीं बढ़ रहा। ANM दीदी को आज बताएँ।",
+      "source": "RCH; HBNCLEAF"
+    },
+    {
+      "id": "nb_fever",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "baby_temp_f > 99",
+      "severity": "refer_today",
+      "say_hi": "बच्चे को बुखार है। ज़्यादा कपड़े हों तो हटाकर आधे घंटे बाद फिर नापें। फिर भी ज़्यादा हो तो अस्पताल भेजें।",
+      "source": "M6 p.58-60; HBNCLEAF",
+      "note": "Module 6 says check for overdressing and re-measure after 30 minutes first; the Assam leaflet says refer to SNCU."
+    },
+    {
+      "id": "nb_cold",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "baby_temp_f < 97",
+      "severity": "advise",
+      "say_hi": "बच्चा ठंडा है। उसे माँ की छाती से चिपकाकर (कंगारू तरीके से) गर्म करें।",
+      "source": "M6 p.58-60"
+    },
+    {
+      "id": "nb_very_cold",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "baby_temp_f < 95",
+      "severity": "refer_today",
+      "say_hi": "बच्चा बहुत ठंडा है। तुरंत माँ की छाती से चिपकाकर गर्म करें और ANM दीदी को बुलाएँ।",
+      "source": "M6 p.58-60",
+      "note": "Module 6 says re-warm skin-to-skin; whether to refer is not stated verbatim. Refer if not warming."
+    },
+    {
+      "id": "nb_breathing",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "breathing_rate > 60 or chest_indrawing == yes",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चे को साँस लेने में तकलीफ़ है। तुरंत अस्पताल ले जाएँ।",
+      "source": "HBNCLEAF"
+    },
+    {
+      "id": "nb_jaundice",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "jaundice == 'palms_and_soles' or (jaundice != 'none' and (visit_day <= 1 or visit_day > 14))",
+      "severity": "refer_today",
+      "say_hi": "बच्चे का पीलिया खतरनाक हो सकता है। आज ही अस्पताल भेजें।",
+      "source": "HBNCLEAF"
+    },
+    {
+      "id": "nb_feeding",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "feeding_stopped == yes or cry in ['weak','absent']",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चा दूध नहीं पी रहा या ठीक से नहीं रो रहा। यह संक्रमण का संकेत है। तुरंत अस्पताल ले जाएँ।",
+      "source": "M6; HBNCLEAF"
+    },
+    {
+      "id": "nb_local_infection",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "cord != 'normal' or skin_pustules == 'more_than_10_or_large_boil'",
+      "severity": "refer_today",
+      "say_hi": "नाल या त्वचा में संक्रमण है। आज ही ANM दीदी को दिखाएँ।",
+      "source": "HBNCLEAF"
+    },
+    {
+      "id": "nb_danger_signs",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "baby_danger_signs has any except 'none'",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चे में खतरे के लक्षण हैं। तुरंत 108 बुलाएँ।",
+      "source": "HBNCLEAF; M6"
+    },
+    {
+      "id": "nb_not_enough_milk",
+      "applies_to": [
+        "pnc_hbnc_visit"
+      ],
+      "condition": "urine_times < 6",
+      "severity": "advise",
+      "say_hi": "बच्चे को शायद पूरा दूध नहीं मिल रहा। हर दो घंटे में दूध पिलाने को कहें।",
+      "source": "M6 p.55"
+    },
+    {
+      "id": "birth_not_cried",
+      "applies_to": [
+        "delivery_outcome"
+      ],
+      "condition": "cried_at_birth == no",
+      "severity": "refer_today",
+      "say_hi": "बच्चा पैदा होते ही नहीं रोया था। उसे डॉक्टर को दिखाना ज़रूरी है।",
+      "source": "RCH"
+    },
+    {
+      "id": "child_danger_signs",
+      "applies_to": [
+        "hbyc_visit"
+      ],
+      "condition": "child_danger_signs has any except 'none'",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चे में खतरे के लक्षण हैं। तुरंत अस्पताल ले जाएँ।",
+      "source": "HBYCG Annexure 4; HBYCJA p.27"
+    },
+    {
+      "id": "child_fast_breathing",
+      "applies_to": [
+        "hbyc_visit"
+      ],
+      "condition": "(age_months < 12 and breaths_per_min >= 50) or (age_months >= 12 and breaths_per_min >= 40)",
+      "severity": "refer_urgent",
+      "say_hi": "बच्चा तेज़ साँस ले रहा है। यह निमोनिया हो सकता है। तुरंत अस्पताल ले जाएँ।",
+      "source": "HBYCG Annexure 4"
+    },
+    {
+      "id": "child_severe_underweight",
+      "applies_to": [
+        "hbyc_visit"
+      ],
+      "condition": "growth_zone == 'red' or muac_zone == 'red'",
+      "severity": "refer_today",
+      "say_hi": "बच्चे का वज़न बहुत कम है। पोषण केंद्र (NRC) भेजें।",
+      "source": "HBYCG"
+    },
+    {
+      "id": "child_underweight",
+      "applies_to": [
+        "hbyc_visit"
+      ],
+      "condition": "growth_zone == 'yellow'",
+      "severity": "advise",
+      "say_hi": "बच्चे का वज़न कम है। खाने की मात्रा और बार बढ़ाएँ और आंगनवाड़ी में वज़न कराते रहें।",
+      "source": "HBYCG"
+    },
+    {
+      "id": "child_diarrhoea",
+      "applies_to": [
+        "hbyc_visit"
+      ],
+      "condition": "recent_illness has 'diarrhoea'",
+      "severity": "advise",
+      "say_hi": "हर दस्त के बाद ओआरएस और 14 दिन तक रोज़ ज़िंक की गोली दें। खून आए, बुखार हो या पी न पाए तो अस्पताल ले जाएँ।",
+      "source": "HBYCJA p.25"
+    },
+    {
+      "id": "ec_pregnant",
+      "applies_to": [
+        "eligible_couple_followup"
+      ],
+      "condition": "pregnancy_test == 'positive'",
+      "severity": "action",
+      "say_hi": "बधाई हो। अब गर्भवती महिला का पंजीकरण करते हैं।",
+      "source": "RCH",
+      "action": "open pregnancy_registration"
+    }
+  ],
+  "schedules": {
+    "anc": [
+      {
+        "visit": 1,
+        "weeks": "up to 12"
+      },
+      {
+        "visit": 2,
+        "weeks": "14-26"
+      },
+      {
+        "visit": 3,
+        "weeks": "28-34"
+      },
+      {
+        "visit": 4,
+        "weeks": "36 to term"
+      }
+    ],
+    "pnc_hbnc_home_birth_days": [
+      1,
+      3,
+      7,
+      14,
+      21,
+      28,
+      42
+    ],
+    "pnc_hbnc_facility_birth_days": [
+      3,
+      7,
+      14,
+      21,
+      28,
+      42
+    ],
+    "hbnc_extra_for_lbw_or_sncu_months": [
+      3,
+      6,
+      9,
+      12
+    ],
+    "mother_after_day_42": "every 2 weeks until the child is 2 years old (Module 6 p.38)",
+    "hbyc_months": [
+      3,
+      6,
+      9,
+      12,
+      15
+    ],
+    "eligible_couple": "monthly, April to March"
+  },
+  "incentives": {
+    "note": "Rates vary by state. Only the HBYC rate below is from a national source; replace the rest with your state's rates.",
+    "rates_inr": {
+      "hbyc_visit": 50,
+      "hbyc_all_five_visits_per_child": 250
+    },
+    "placeholders": [
+      "anc_complete",
+      "institutional_delivery_rural",
+      "hbnc_complete",
+      "full_immunisation",
+      "family_planning_acceptance"
+    ]
+  }
+}

@@ -11,30 +11,79 @@ import java.time.LocalDate
  */
 object Rules {
 
-    // ---------- Danger signs ----------
-    const val ALERT_LINE = "Yeh khatre ka sanket hai. Aaj hi ANM didi ko batayein ya 108 bulayein."
+    // ---------- Danger signs: asha-forms.json `danger_rules`, each condition hand-written ----------
+    /**
+     * Returns ids of the rules that fire. [v] = recorded values + computed fields.
+     * [prevBabyWeight] = baby_weight_kg from the previous PNC visit; [ageMonths] = child's age.
+     * Messages and severity come from Forms.rules by id.
+     */
+    fun danger(form: String, v: Map<String, String>, prevBabyWeight: Double? = null, ageMonths: Int? = null): List<String> = buildList {
+        fun rule(id: String, fires: Boolean) { if (fires) add(id) }
+        val sys = v.num("bp_systolic") ?: 0.0
+        val dia = v.num("bp_diastolic") ?: 0.0
+        val highBp = sys >= 140 || dia >= 90
+        val day = v.num("visit_day")
+        when (form) {
+            "anc_visit" -> {
+                val hb = v.num("hb_gm")
+                rule("anc_high_bp", highBp)
+                rule("anc_preeclampsia", highBp && (v["urine_albumin"] == "2_plus_or_more" ||
+                    v.hasAny("symptoms", "severe_headache", "blurred_vision", "swelling_hands_face")))
+                rule("anc_severe_anaemia", hb != null && hb < 7)
+                rule("anc_moderate_anaemia", hb != null && hb >= 7 && hb < 11)
+                rule("anc_bleeding_convulsions", v.hasAny("symptoms", "vaginal_bleeding", "convulsions"))
+                rule("anc_foetal_movement", v["foetal_movement"] in setOf("decreased", "absent"))
+                rule("anc_other_high_risk", v.hasAny("symptoms", "foul_discharge", "severe_abdominal_pain") || v.yes("twins"))
+            }
+            "delivery_outcome" -> {
+                val bw = v.num("birth_weight_kg")
+                rule("nb_very_low_weight", bw != null && bw < 1.8)
+                rule("nb_low_weight", bw != null && bw >= 1.8 && bw < 2.5)
+                rule("birth_not_cried", v.no("cried_at_birth"))
+            }
+            "pnc_hbnc_visit" -> {
+                val fever = v.num("mother_fever")
+                val w = v.num("baby_weight_kg")
+                val temp = v.num("baby_temp_f")
+                rule("pnc_heavy_bleeding", (v.num("pads_per_day") ?: 0.0) > 5)
+                rule("pnc_sepsis", fever != null && (fever > 102 || (fever > 100 && v.yes("foul_discharge"))))
+                rule("pnc_mother_danger", v.anyExceptNone("mother_danger_signs"))
+                rule("nb_very_low_weight", w != null && day != null && day <= 2 && w < 1.8)
+                rule("nb_low_weight", w != null && w >= 1.8 && w < 2.5)
+                rule("nb_no_weight_gain", w != null && prevBabyWeight != null && day != null && day > 7 && w <= prevBabyWeight)
+                rule("nb_fever", temp != null && temp > 99)
+                rule("nb_very_cold", temp != null && temp < 95)
+                rule("nb_cold", temp != null && temp >= 95 && temp < 97) // very cold already covers below 95
+                rule("nb_breathing", (v.num("breathing_rate") ?: 0.0) > 60 || v.yes("chest_indrawing"))
+                val j = v["jaundice"]
+                rule("nb_jaundice", j == "palms_and_soles" || (j != null && j != "none" && day != null && (day <= 1 || day > 14)))
+                rule("nb_feeding", v.yes("feeding_stopped") || v["cry"] in setOf("weak", "absent"))
+                rule("nb_local_infection", (v["cord"] != null && v["cord"] != "normal") || v["skin_pustules"] == "more_than_10_or_large_boil")
+                rule("nb_danger_signs", v.anyExceptNone("baby_danger_signs"))
+                rule("nb_not_enough_milk", v.num("urine_times")?.let { it < 6 } == true)
+            }
+            "hbyc_visit" -> {
+                val bpm = v.num("breaths_per_min")
+                rule("child_danger_signs", v.anyExceptNone("child_danger_signs"))
+                rule("child_fast_breathing", bpm != null && ageMonths != null && ((ageMonths < 12 && bpm >= 50) || (ageMonths >= 12 && bpm >= 40)))
+                rule("child_severe_underweight", v["growth_zone"] == "red" || v["muac_zone"] == "red")
+                rule("child_underweight", v["growth_zone"] == "yellow")
+                rule("child_diarrhoea", v.hasAny("recent_illness", "diarrhoea"))
+            }
+            "eligible_couple_followup" -> rule("ec_pregnant", v["pregnancy_test"] == "positive")
+        }
+    }
 
-    private val newbornSigns = mapOf(
-        "not_feeding" to "Baccha doodh nahi pee raha",
-        "fever" to "Bacche ko bukhar",
-        "cold_to_touch" to "Baccha chhoone mein thanda",
-        "fast_breathing" to "Baccha tez saans le raha",
-        "yellow_skin" to "Bacche ki tvacha peeli",
+    /** Every rule id implemented above; a test checks this matches asha-forms.json exactly. */
+    val implemented = setOf(
+        "anc_high_bp", "anc_preeclampsia", "anc_severe_anaemia", "anc_moderate_anaemia", "anc_bleeding_convulsions",
+        "anc_foetal_movement", "anc_other_high_risk", "pnc_heavy_bleeding", "pnc_sepsis", "pnc_mother_danger",
+        "nb_very_low_weight", "nb_low_weight", "nb_no_weight_gain", "nb_fever", "nb_cold", "nb_very_cold", "nb_breathing",
+        "nb_jaundice", "nb_feeding", "nb_local_infection", "nb_danger_signs", "nb_not_enough_milk", "birth_not_cried",
+        "child_danger_signs", "child_fast_breathing", "child_severe_underweight", "child_underweight", "child_diarrhoea", "ec_pregnant",
     )
 
-    fun dangerSigns(v: Visit, kind: String?): List<String> {
-        val s = v.symptoms.toSet()
-        val out = mutableListOf<String>()
-        val pregnant = v.type == "pregnancy_check" || v.pregMonth != null || kind == "PREG"
-        val highBp = (v.bpSys ?: 0) >= 140 || (v.bpDia ?: 0) >= 90
-        if (pregnant && highBp) out += "Garbhavastha mein BP ${v.bpSys ?: "?"}/${v.bpDia ?: "?"} (140/90 ya zyada)"
-        if (highBp && s.any { it in setOf("swelling", "headache", "blurred_vision") })
-            out += "High BP ke saath sujan / sir dard / dhundhla dikhna"
-        if (pregnant && "bleeding" in s) out += "Garbhavastha mein khoon aana"
-        if (v.type == "newborn" || kind == "NEWBORN") newbornSigns.forEach { (code, msg) -> if (code in s) out += msg }
-        v.hb?.let { if (it < 7.0) out += "Hb $it — bahut kam (7 se neeche)" }
-        return out
-    }
+    const val ALERT_LINE = "Yeh khatre ka sanket hai. Aaj hi ANM didi ko batayein ya 108 bulayein."
 
     /** Offline safety net: catch "150 by 100", "150/100", "150 over 100" in a raw transcript. */
     fun bpFromText(text: String): Pair<Int, Int>? {
@@ -43,7 +92,7 @@ object Rules {
     }
 
     // ---------- Phonetic name matching ----------
-    private val stop = setOf("ka", "ki", "ke", "ji", "ghar", "gayi", "thi", "beta", "beti", "baccha", "bachcha", "parivaar", "ya", "the", "mein")
+    private val stop = setOf("ka", "ki", "ke", "ji", "ghar", "gayi", "thi", "beta", "beti", "baccha", "bachcha", "parivaar", "ya", "the", "mein", "maa")
 
     fun phoneticKey(word: String): String = word.lowercase()
         .replace(Regex("[^a-z]"), "")
@@ -72,9 +121,11 @@ object Rules {
     fun matchPatients(heard: String, patients: List<Patient>): List<Patient> {
         val words = heard.split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey).filter { it.length > 1 }
         if (words.isEmpty()) return emptyList()
+        fun keys(s: String) = s.split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey)
+        // Own name counts double: "Raju" means Raju, not his mother whose family label is "Raju ki maa".
         val scored = patients.map { p ->
-            val pw = "${p.name} ${p.family}".split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey)
-            p to words.count { w -> pw.any { same(w, it) } }
+            val own = keys(p.name); val fam = keys(p.family)
+            p to words.sumOf { w -> if (own.any { same(w, it) }) 2L else if (fam.any { same(w, it) }) 1L else 0L }
         }.filter { it.second > 0 }
         val best = scored.maxOfOrNull { it.second } ?: return emptyList()
         return scored.filter { it.second == best }.map { it.first }
@@ -97,94 +148,45 @@ object Rules {
         return null
     }
 
-    // ---------- Follow-up questions and read-back ----------
-    /** Fields the visit type needs. The caller asks for those still missing (at most 3). */
-    fun requiredFields(v: Visit): List<String> = when (v.type) {
-        "pregnancy_check" -> listOf("preg_month", "bp", "weight")
-        "after_delivery" -> listOf("bp")
-        "newborn" -> listOf("weight", "symptoms")
-        "vaccination" -> listOf("vaccines")
-        else -> emptyList()
-    }
-
-    fun hasValue(v: Visit, field: String) = when (field) {
-        "preg_month" -> v.pregMonth != null
-        "bp" -> v.bpSys != null && v.bpDia != null
-        "weight" -> v.weightKg != null
-        "hb" -> v.hb != null
-        "vaccines" -> v.vaccines.isNotEmpty()
-        else -> true // symptoms may legitimately be empty; ask only when the LLM marks it missing
-    }
-
-    fun question(field: String, name: String): String = when (field) {
-        "preg_month" -> "$name kitne mahine ki pregnant hain?"
-        "bp" -> "$name ka BP kitna tha?"
-        "weight" -> "$name ka wazan kitna tha?"
-        "symptoms" -> "Bacche mein koi takleef hai? Bukhar, doodh na peena, tez saans?"
-        "vaccines" -> "Kaun sa teeka lagaya?"
-        "hb" -> "$name ka Hb kitna tha?"
-        else -> "$name ke baare mein aur bataiye?"
-    }
-
-    private val symptomWords = mapOf(
-        "swelling" to "sujan hai", "headache" to "sir dard hai", "blurred_vision" to "dhundhla dikhta hai",
-        "bleeding" to "khoon aa raha hai", "not_feeding" to "doodh nahi pee raha", "fever" to "bukhar hai",
-        "cold_to_touch" to "sharir thanda hai", "fast_breathing" to "tez saans", "yellow_skin" to "peelapan hai",
-        "stomach_pain" to "pet dard hai", "anaemia" to "khoon ki kami", "vomiting" to "ulti", "cough" to "khansi",
-    )
-
-    fun symptomText(code: String) = symptomWords[code] ?: code
-
-    fun typeLabel(type: String) = when (type) {
-        "pregnancy_check" -> "Garbh jaanch"
-        "after_delivery" -> "Prasav ke baad jaanch"
-        "newborn" -> "Navjaat visit"
-        "vaccination" -> "Teekakaran"
-        else -> "Anya visit"
-    }
-
-    fun summary(v: Visit, name: String): String = buildList {
-        add(name)
-        v.pregMonth?.let { add("$it mahine") }
-        if (v.bpSys != null && v.bpDia != null) add("BP ${v.bpSys} by ${v.bpDia}")
-        v.weightKg?.let { add("wazan ${fmt(it)} kilo") }
-        v.hb?.let { add("Hb ${fmt(it)}") }
-        v.symptoms.forEach { add(symptomText(it)) }
-        if (v.medsGiven.isNotEmpty()) add("${v.medsGiven.joinToString(", ")} di")
-        v.medsMissing.forEach { add("$it chahiye") }
-        if (v.vaccines.isNotEmpty()) add("teeka: ${v.vaccines.joinToString(", ")}")
-    }.joinToString(", ")
-
-    private fun fmt(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
-
-    // ---------- Daily plan (due list) ----------
+    // ---------- Daily plan: asha-forms.json `schedules` ----------
     data class Due(val patient: Patient, val reason: String)
 
-    private val hbncDays = listOf(3, 7, 14, 21, 28, 42)
-    private val vaccineDays = listOf(0, 42, 70, 98, 270, 487) // birth, 6/10/14 weeks, 9 and 16 months
+    private val ancStartWeek = listOf(0, 14, 28, 36)       // windows: ≤12, 14-26, 28-34, 36-term
+    private val ancEndWeek = listOf(12, 26, 34, 42)
+    private val pncHome = listOf(1, 3, 7, 14, 21, 28, 42)
+    private val pncFacility = listOf(3, 7, 14, 21, 28, 42)
+    private val hbycMonths = listOf(3, 6, 9, 12, 15)
 
     fun dueList(patients: List<Patient>, visits: List<Visit>, today: Long = LocalDate.now().toEpochDay()): List<Due> {
         val saved = visits.filter { it.status == "SAVED" }
+        fun doneSince(p: Patient, form: String, from: Long) = saved.any { it.patientId == p.id && it.form == form && it.day >= from }
         return patients.mapNotNull { p ->
-            val mine = saved.filter { it.patientId == p.id }
             val reason: String? = when (p.kind) {
-                "PREG" -> {
-                    val last = mine.filter { it.type == "pregnancy_check" }.maxOfOrNull { it.day }
-                    val month = p.lmpDay?.let { ((today - it) / 30).toInt() }
-                    if (last == null || today - last >= 30) "Garbh jaanch baaki" + (month?.let { " ($it mahine)" } ?: "") else null
+                "PREG" -> p.lmpDay?.let { lmp ->
+                    val w = ((today - lmp) / 7).toInt()
+                    val n = ancStartWeek.indices.firstOrNull { w in ancStartWeek[it]..ancEndWeek[it] }
+                    n?.takeIf { !doneSince(p, "anc_visit", lmp + ancStartWeek[it] * 7L) }?.let { "Garbh jaanch ${it + 1} baaki ($w hafte)" }
                 }
-                "NEWBORN" -> p.birthDay?.let { b ->
+                "MOTHER" -> p.birthDay?.let { b ->
+                    val age = (today - b).toInt()
+                    val days = if (p.homeBirth) pncHome else pncFacility
+                    val i = days.indexOfLast { it <= age }
+                    val until = days.getOrNull(i + 1) ?: 49
+                    if (i >= 0 && age < until && !doneSince(p, "pnc_hbnc_visit", b + days[i])) "Prasav ke baad visit — din ${days[i]} (maa + baccha)" else null
+                }
+                "CHILD", "NEWBORN" -> p.birthDay?.let { b ->
                     val age = today - b
-                    hbncDays.firstOrNull { d -> d <= age && age - d <= 6 && mine.none { it.type == "newborn" && it.day >= b + d } }
-                        ?.let { "Navjaat visit — din $it" }
+                    val i = hbycMonths.indexOfLast { (it * 30.4).toLong() <= age }
+                    val from = if (i >= 0) b + (hbycMonths[i] * 30.4).toLong() else null
+                    val until = hbycMonths.getOrNull(i + 1)?.let { b + (it * 30.4).toLong() } ?: (b + 548)
+                    if (from != null && today < until && !doneSince(p, "hbyc_visit", from)) "HBYC visit — ${hbycMonths[i]} mahine" else null
                 }
-                "CHILD" -> p.birthDay?.let { b ->
-                    val passed = vaccineDays.count { it <= today - b }
-                    val done = 1 + mine.count { it.type == "vaccination" } // birth dose assumed given at hospital
-                    if (done < passed) "Teeka baaki (overdue)" else null
+                "EC" -> {
+                    val m = LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay()
+                    if (!doneSince(p, "eligible_couple_followup", m)) "Parivaar niyojan — is mahine ka visit" else null
                 }
                 else -> null
-            } ?: mine.maxByOrNull { it.day }?.nextVisitDay?.takeIf { it <= today }?.let { "Agla visit aaj tay tha" }
+            }
             reason?.let { Due(p, it) }
         }
     }
@@ -200,7 +202,7 @@ object Rules {
         val inMonth = visits.filter {
             it.status == "SAVED" && LocalDate.ofEpochDay(it.day).let { d -> d.year == month.year && d.month == month.month }
         }
-        return rates.map { r -> ClaimLine(r, inMonth.count { it.type == r.type }) }
+        return rates.map { r -> ClaimLine(r, inMonth.count { it.form == r.type }) }
     }
 
     fun moneySpeech(lines: List<ClaimLine>): String {

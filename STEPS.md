@@ -42,13 +42,14 @@ Layer: `voice/Speech.kt` — Hindi TTS, Android SpeechRecognizer (offline), WAV 
 
 ## Step 4 — AI extraction + confirm loop (needs keys)
 Put keys in `local.properties` (`SARVAM_API_KEY=`, `ANTHROPIC_API_KEY=`), rebuild, reinstall.
-Layer: `voice/Extractor.kt` (Claude Haiku 5.5, strict JSON schema), `AppVm.kt` (the loop).
-- [ ] Say: "Sunita ke ghar gayi thi, saat mahine ki pregnant hai, BP 150 by 100 hai, pairon mein sujan hai, iron ki goli khatam ho gayi"
-- [ ] It asks "Sunita Devi ya Sunita Kumari?" → answer "Devi"
-- [ ] It asks the missing weight → answer "pachpan kilo"
-- [ ] Reads back "Sunita Devi, 7 mahine, BP 150 by 100, …. Sahi hai?"
-- [ ] Say "nahi, BP 140 by 90 tha" → only BP changes, reads back again
-- [ ] Say "haan" → saved
+Layer: `logic/Forms.kt` (official registers from `assets/asha-forms.json`), `voice/Extractor.kt` (Claude Haiku 5.5 picks the form and fills its fields), `AppVm.kt` (the loop).
+After each, open 📖 Register → tap the visit → every field of the official form is shown (✅ filled, ⚙️ computed, ❓ missing).
+- [ ] **ANC (PW-2):** "Sunita ke ghar gayi thi, BP 150 by 100 hai, pairon mein sujan hai, iron ki sau goliyan di" → asks "Sunita Devi ya Sunita Kumari?" → "Devi" → asks weight in Hindi ("उनका वज़न कितना था?") → "pachpan kilo" → reads back → "nahi, BP 140 by 90 tha" → only BP changes → "haan" → red alert (high BP + swelling)
+- [ ] **Delivery (PW-3):** "Kavita Singh ki delivery kal PHC mein hui, normal, beta hua, dhai kilo, turant roya, ek ghante mein doodh pilaya" → saved; Kavita becomes a mother and "Kavita ka beta" appears in 👪 Patients; low-weight advice is spoken
+- [ ] **PNC / HBNC (PW-4):** "Anita ke ghar gayi, maa ko teen pad lag rahe, bacche ko bukhar hai 100 degree, doodh kam pee raha" → asks the remaining required newborn questions → red alert (baby fever / feeding)
+- [ ] **HBYC:** "Golu ko dekha, wazan saade chhe kilo, MCP card mein peela, maa ka doodh pee raha, teeke poore" → saved with underweight advice
+- [ ] **Eligible couple:** "Meena Kumari, mala-D goli le rahi hai, mahina nahi chhoota" → saved, Meena drops off today's plan
+- [ ] **New pregnancy (PW-1):** "Naya registration, Priya, pati Mohan, umar 24, aakhri mahina 1 October ko" → asks mobile → saved; Priya appears as pregnant with EDD computed
 - [ ] Tap the 🔄 sync-pending tile → the old queued note goes through the same loop
 
 ## Step 5 — Danger alert

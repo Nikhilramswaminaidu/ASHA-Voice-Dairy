@@ -3,23 +3,27 @@ package com.asha.voicediary.voice
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
+import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.JsonOutputFormat
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
+import com.anthropic.models.messages.TextBlockParam
 import com.asha.voicediary.BuildConfig
 import com.asha.voicediary.data.Patient
-import com.asha.voicediary.data.Visit
+import com.asha.voicediary.logic.Forms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-/** What the LLM heard besides the record itself. Decisions (name match, questions, danger) stay in code. */
-data class Meta(val heardName: String, val candidateIds: List<Long>, val status: Map<String, String>, val unclear: String)
+/** What the LLM heard. Decisions (form fit, name match, questions, danger) stay in code. */
+data class Extraction(val form: String, val values: Map<String, String>, val heardName: String, val candidateIds: List<Long>, val unclear: String)
 
-/** Turns Hinglish speech into a strict JSON visit record with Claude Haiku. Facts only, never advice. */
+/**
+ * Turns Hinglish speech into values for one official register form (asha-forms.json) with Claude Haiku.
+ * Facts only, never advice. Every value is re-validated against the field's type and options in code.
+ */
 object Extractor {
     private const val MODEL = "claude-haiku-5-5"
 
@@ -27,89 +31,107 @@ object Extractor {
         AnthropicOkHttpClient.builder().apiKey(BuildConfig.ANTHROPIC_API_KEY).build()
     }
 
-    private val SYSTEM = """
-        You fill a visit record for an ASHA (village health worker) in India from what she said.
+    private val RULES = """
+        You fill an official Indian health register form for an ASHA (village health worker) from what she said.
         Input is spoken Hindi mixed with English and regional words, transcribed by a machine, and may contain
         transcription errors. Infer the intended words.
 
-        Glossary: sujan = swelling, khoon ki kami = anaemia, teeka = vaccine, pet dard = stomach pain,
+        Glossary: sujan = swelling, khoon ki kami = anaemia, teeka = vaccine, pet dard = abdominal pain,
         bukhar = fever, doodh nahi pee raha = not feeding, sir dard = headache, dhundhla dikhna = blurred vision,
-        khoon aana / bleeding = bleeding, thanda = cold to touch, tez saans = fast breathing, peela = yellow skin,
-        ulti = vomiting, khansi = cough, wazan = weight, goli = tablet, mahine = months.
+        khoon aana = bleeding, dauri / daura = convulsions, thanda = cold, tez saans = fast breathing,
+        peela / peeliya = jaundice, ulti = vomiting, dast = diarrhoea, khansi = cough, wazan = weight, goli = tablet,
+        mahine = months, hafte = weeks, naal = umbilical cord, aanwal = placenta, beta = male, beti = female,
+        operation se = caesarean, ghar par = home, sarkari aspatal = district hospital / chc / phc as said.
 
         Numbers may be spoken any way: "dedh sau by sau" = 150/100, "150 over 100" = 150/100,
-        "ek sau pachaas" = 150, "sava sau" = 125, "dhai" = 2.5, "saat mahine" = 7 months.
+        "ek sau pachaas" = 150, "sava sau" = 125, "dhai" = 2.5, "saade teen" = 3.5, "pachpan kilo" = 55.
 
-        Rules:
-        - patient_name_heard: the name as she said it. patient_ids: ids from the patient list that could match
-          (phonetically: Sunita / Suneeta / Sunitha are the same). Empty if no name.
-        - visit_type: pregnancy_check, after_delivery, newborn, vaccination or other.
-        - symptoms: use these codes when they apply: swelling, headache, blurred_vision, bleeding, not_feeding,
-          fever, cold_to_touch, fast_breathing, yellow_skin, stomach_pain, anaemia, vomiting, cough.
-          Anything else as a short Roman-Hindi phrase.
-        - meds_given / meds_missing / vaccines: short Roman-Hindi names as she would say them ("iron ki goli", "Penta-2").
-        - next_visit_in_days: days from today if she mentions the next visit, else null.
-        - field_status: for each field, "filled" if clearly said, "uncertain" if guessed or garbled, "missing" if not said.
-        - unclear_part: if one part of the speech is garbled and matters, a 2-5 word Roman-Hindi description of that part
+        Choosing form_id (a visit fills exactly one form):
+        - pregnancy_registration: a newly found pregnancy being registered (new woman, LMP, "naya registration").
+        - anc_visit: check-up of a pregnant woman (BP, weight, Hb, iron tablets during pregnancy).
+        - delivery_outcome: she reports a delivery that happened (date, place, normal/operation, baby born).
+        - pnc_hbnc_visit: home visit after delivery to the mother and newborn (pads, baby temperature, feeding, cord).
+        - hbyc_visit: home visit to a young child of 3-15 months (growth, feeding, vaccines, ORS, MUAC).
+        - eligible_couple_followup: monthly family-planning visit to a married woman (method in use, missed period).
+
+        Values (one entry per field she clearly said or that follows directly from what she said):
+        - field: a field id of the chosen form only. value: as a string.
+        - number: digits only, in the unit shown ("55", "2.5", "98.6"). Fahrenheit for temperature.
+        - boolean: "yes" or "no". Use "no" only when she said so ("sujan nahi hai" -> no swelling).
+        - choice: exactly one option code. multi_choice: option codes joined by commas, or "none" if she said
+          there is no such problem ("koi takleef nahi" -> symptoms "none").
+        - date: YYYY-MM-DD; resolve "kal" / "parso" / "das din pehle" from Today. phone: the digits said.
+        - Never fill computed fields; they are not listed. Never record HIV status, even if said.
+        - Do not invent values. If she didn't say it, leave the field out.
+
+        Other output:
+        - patient_name_heard: the name as she said it ("" if none). patient_ids: ids from the patient list that
+          could match phonetically (Sunita / Suneeta / Sunitha are the same). Empty for a new registration.
+        - unclear_part: if one part of the speech is garbled and matters, a 2-5 word Roman-Hindi description of it
           (e.g. "BP wala hissa"); else "".
-        - If a CURRENT RECORD is given, return the full record, changing only fields the new speech gives or corrects.
-        - Never add a diagnosis or advice. Record only what she said. Do not invent values: use null.
+        - If a CURRENT FORM is given, keep that form_id and return only fields the new speech gives or corrects.
+
+        FORMS (field id (type, unit): options — label):
     """.trimIndent()
 
-    private fun nullable(type: String) = mapOf("anyOf" to listOf(mapOf("type" to type), mapOf("type" to "null")))
-    private val strList = mapOf("type" to "array", "items" to mapOf("type" to "string"))
-    private val statusFields = listOf("patient", "preg_month", "bp", "weight", "hb", "symptoms", "meds", "vaccines", "next_visit")
+    /** Static prompt: rules + every form's askable fields. Cached; volatile data goes in the user turn. */
+    private val SYSTEM: String by lazy {
+        RULES + "\n" + Forms.all.joinToString("\n") { f ->
+            "\n## ${f.id} — ${f.title}\n" + f.fields.filter { it.asked }.joinToString("\n") { x ->
+                buildString {
+                    append("- ${x.id} (${x.type}${x.unit?.let { ", $it" } ?: ""})")
+                    if (x.options.isNotEmpty()) append(": ${x.options.joinToString("|")}")
+                    append(" — ${x.label}")
+                }
+            }
+        }
+    }
 
-    private val schema: Map<String, Any> = mapOf(
-        "type" to "object",
-        "additionalProperties" to false,
-        "properties" to mapOf(
-            "patient_name_heard" to mapOf("type" to "string"),
-            "patient_ids" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
-            "visit_type" to mapOf("type" to "string", "enum" to listOf("pregnancy_check", "after_delivery", "newborn", "vaccination", "other")),
-            "preg_month" to nullable("integer"),
-            "bp_sys" to nullable("integer"),
-            "bp_dia" to nullable("integer"),
-            "weight_kg" to nullable("number"),
-            "hb" to nullable("number"),
-            "symptoms" to strList,
-            "meds_given" to strList,
-            "meds_missing" to strList,
-            "vaccines" to strList,
-            "next_visit_in_days" to nullable("integer"),
-            "field_status" to mapOf(
-                "type" to "object", "additionalProperties" to false,
-                "properties" to statusFields.associateWith { mapOf("type" to "string", "enum" to listOf("filled", "missing", "uncertain")) },
-                "required" to statusFields,
+    private val schema: Map<String, Any> by lazy {
+        val fieldIds = Forms.all.flatMap { f -> f.fields.filter { it.asked }.map { it.id } }.distinct()
+        mapOf(
+            "type" to "object",
+            "additionalProperties" to false,
+            "properties" to mapOf(
+                "form_id" to mapOf("type" to "string", "enum" to Forms.all.map { it.id }),
+                "patient_name_heard" to mapOf("type" to "string"),
+                "patient_ids" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
+                "values" to mapOf(
+                    "type" to "array",
+                    "items" to mapOf(
+                        "type" to "object", "additionalProperties" to false,
+                        "properties" to mapOf("field" to mapOf("type" to "string", "enum" to fieldIds), "value" to mapOf("type" to "string")),
+                        "required" to listOf("field", "value"),
+                    ),
+                ),
+                "unclear_part" to mapOf("type" to "string"),
             ),
-            "unclear_part" to mapOf("type" to "string"),
-        ),
-        "required" to listOf(
-            "patient_name_heard", "patient_ids", "visit_type", "preg_month", "bp_sys", "bp_dia", "weight_kg", "hb",
-            "symptoms", "meds_given", "meds_missing", "vaccines", "next_visit_in_days", "field_status", "unclear_part",
-        ),
-    )
+            "required" to listOf("form_id", "patient_name_heard", "patient_ids", "values", "unclear_part"),
+        )
+    }
 
     fun available() = BuildConfig.ANTHROPIC_API_KEY.isNotBlank()
 
     /**
-     * One call for everything: first extraction (current = null), filling a missing field from an answer,
-     * or applying a spoken correction. Returns the updated visit (still unsaved) plus what was heard.
+     * First extraction ([form] = null), an answer to a question, or a spoken correction.
+     * Returns the merged values (existing + new) for the form, validated in code.
      */
-    suspend fun update(current: Visit?, speech: String, patients: List<Patient>, currentMeta: Meta? = null): Pair<Visit, Meta> =
+    suspend fun update(form: String?, current: Map<String, String>, speech: String, patients: List<Patient>): Extraction =
         withContext(Dispatchers.IO) {
             val today = LocalDate.now()
             val user = buildString {
                 appendLine("Today: $today")
                 appendLine("PATIENT LIST (id: name, family, kind):")
                 patients.forEach { appendLine("${it.id}: ${it.name}, ${it.family}, ${it.kind}") }
-                if (current != null) appendLine("CURRENT RECORD: ${toJson(current, currentMeta)}")
+                if (form != null) appendLine("CURRENT FORM: $form\nCURRENT VALUES: ${JSONObject(current)}")
                 appendLine("NEW SPEECH FROM ASHA: $speech")
             }
             val params = MessageCreateParams.builder()
                 .model(MODEL)
                 .maxTokens(4000L)
-                .system(SYSTEM)
+                .systemOfTextBlockParams(listOf(
+                    TextBlockParam.builder().text(SYSTEM).cacheControl(CacheControlEphemeral.builder().build()).build()
+                ))
                 .outputConfig(
                     OutputConfig.builder()
                         .effort(OutputConfig.Effort.LOW)
@@ -126,50 +148,20 @@ object Extractor {
                 .build()
             val msg = client.messages().create(params)
             if (msg.stopReason().orElse(null) == StopReason.REFUSAL) error("refused")
-            val text = msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
-            fromJson(JSONObject(text), current ?: Visit(), today)
+            val o = JSONObject(msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString(""))
+            val formId = form ?: o.getString("form_id")
+            val spec = Forms.form(formId)
+            val arr = o.getJSONArray("values")
+            val fresh = List(arr.length()) { arr.getJSONObject(it) }.mapNotNull { e ->
+                val f = spec.field(e.getString("field"))?.takeIf { it.asked } ?: return@mapNotNull null
+                Forms.clean(f, e.getString("value"))?.let { f.id to it }
+            }.toMap()
+            Extraction(
+                form = spec.id,
+                values = current + fresh,
+                heardName = o.optString("patient_name_heard"),
+                candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.getLong(it) } } ?: emptyList(),
+                unclear = o.optString("unclear_part"),
+            )
         }
-
-    private fun toJson(v: Visit, m: Meta?) = JSONObject().apply {
-        put("patient_name_heard", m?.heardName ?: "")
-        put("patient_ids", JSONArray(m?.candidateIds ?: listOfNotNull(v.patientId)))
-        put("visit_type", v.type)
-        put("preg_month", v.pregMonth ?: JSONObject.NULL)
-        put("bp_sys", v.bpSys ?: JSONObject.NULL)
-        put("bp_dia", v.bpDia ?: JSONObject.NULL)
-        put("weight_kg", v.weightKg ?: JSONObject.NULL)
-        put("hb", v.hb ?: JSONObject.NULL)
-        put("symptoms", JSONArray(v.symptoms))
-        put("meds_given", JSONArray(v.medsGiven))
-        put("meds_missing", JSONArray(v.medsMissing))
-        put("vaccines", JSONArray(v.vaccines))
-    }
-
-    private fun JSONObject.intOrNull(k: String) = if (isNull(k)) null else getDouble(k).toInt()
-    private fun JSONObject.dblOrNull(k: String) = if (isNull(k)) null else getDouble(k)
-    private fun JSONObject.strings(k: String) = optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
-
-    private fun fromJson(o: JSONObject, base: Visit, today: LocalDate): Pair<Visit, Meta> {
-        val st = o.optJSONObject("field_status")
-        val meta = Meta(
-            heardName = o.optString("patient_name_heard"),
-            candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.getLong(it) } } ?: emptyList(),
-            status = statusFields.associateWith { st?.optString(it, "missing") ?: "missing" },
-            unclear = o.optString("unclear_part"),
-        )
-        val v = base.copy(
-            type = o.optString("visit_type", "other"),
-            pregMonth = o.intOrNull("preg_month"),
-            bpSys = o.intOrNull("bp_sys"),
-            bpDia = o.intOrNull("bp_dia"),
-            weightKg = o.dblOrNull("weight_kg"),
-            hb = o.dblOrNull("hb"),
-            symptoms = o.strings("symptoms"),
-            medsGiven = o.strings("meds_given"),
-            medsMissing = o.strings("meds_missing"),
-            vaccines = o.strings("vaccines"),
-            nextVisitDay = o.intOrNull("next_visit_in_days")?.let { today.toEpochDay() + it } ?: base.nextVisitDay,
-        )
-        return v to meta
-    }
 }
