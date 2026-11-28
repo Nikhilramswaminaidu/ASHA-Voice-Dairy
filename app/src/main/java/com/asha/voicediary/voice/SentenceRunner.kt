@@ -1,13 +1,15 @@
 package com.asha.voicediary.voice
 
+import com.asha.voicediary.ai.Ai
+import com.asha.voicediary.ai.Extraction
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
 import java.time.LocalDate
 
 /**
- * Debug only: sends fixed transcripts (EXECUTION-PLAN.md 1.4) through the Claude extraction, the form validator
- * and the danger rules. No microphone and no database save, so Claude is tested on its own.
+ * Debug only: sends fixed transcripts (EXECUTION-PLAN.md 1.4) through the AI extraction, the form validator
+ * and the danger rules. No microphone and no database save, so the AI is tested on its own.
  * Expected values: "*" = any non-blank value; numbers compare as numbers, multi-choice as sets.
  */
 object SentenceRunner {
@@ -86,21 +88,23 @@ object SentenceRunner {
         )
     }
 
-    /** Runs the cases in order (2b needs 2; 8 sees Kavita from 1). [extract] is Extractor.update, swappable in tests. */
+    /** Runs the cases in order (2b needs 2; 8 sees Kavita from 1). [extract] is Ai.update, swappable in tests. */
     suspend fun runAll(
         patients: List<Patient>,
         today: LocalDate = LocalDate.now(),
-        extract: suspend (String?, Map<String, String>, String, List<Patient>) -> Extraction = Extractor::update,
+        extract: suspend (String?, Map<String, String>, String, List<Patient>) -> Extraction = Ai::update,
+        gapMs: Long = 0,
         onEach: (Outcome) -> Unit = {},
     ): List<Outcome> {
         val done = mutableMapOf<String, Extraction>()
         val out = mutableListOf<Outcome>()
-        for (c in cases(today)) {
+        for ((i, c) in cases(today).withIndex()) {
+            if (i > 0 && gapMs > 0) kotlinx.coroutines.delay(gapMs) // stay inside the free tier's per-minute limit
             val pool = if ("1" in done) patients + kavita else patients
             val prev = c.correctionOf?.let { done[it] }
             val t0 = System.currentTimeMillis()
             val o = runCatching {
-                val x = if (prev != null) extract(prev.form, prev.values, Extractor.correction(c.text), pool)
+                val x = if (prev != null) extract(prev.form, prev.values, Ai.correction(c.text), pool)
                         else extract(null, emptyMap(), c.text, pool)
                 done[c.id] = x
                 Outcome(c, check(c, x, prev, pool, today), System.currentTimeMillis() - t0, x.raw)

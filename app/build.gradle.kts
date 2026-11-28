@@ -25,6 +25,9 @@ android {
         buildConfigField("String", "SARVAM_API_KEY", prop("SARVAM_API_KEY"))
         buildConfigField("String", "ANTHROPIC_API_KEY", prop("ANTHROPIC_API_KEY"))
         buildConfigField("String", "ANM_PHONE", prop("ANM_PHONE"))
+        buildConfigField("String", "AI_PROVIDER", prop("AI_PROVIDER"))   // gemini (default) or claude
+        buildConfigField("String", "GEMINI_API_KEY", prop("GEMINI_API_KEY"))
+        buildConfigField("String", "GEMINI_MODEL", prop("GEMINI_MODEL"))
     }
 
     buildTypes {

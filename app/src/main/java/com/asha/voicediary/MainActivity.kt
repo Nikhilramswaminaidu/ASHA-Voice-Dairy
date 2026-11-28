@@ -338,9 +338,9 @@ fun DebugPanel(vm: AppVm) {
     Spacer(Modifier.height(16.dp))
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.Surface).border(1.dp, C.Line, CardShape).padding(12.dp)) {
         Text("🐞 Debug", style = T.Body, fontWeight = FontWeight.Bold)
-        Text("engine: ${d.engine.ifBlank { "—" }} · STT ${s(d.sttSec)} · Claude ${s(d.claudeSec)} · stop→read-back ${s(d.toReadbackSec)}", style = mono)
+        Text("engine: ${d.engine.ifBlank { "—" }} · AI: ${d.ai.ifBlank { com.asha.voicediary.ai.Ai.label }}\nSTT ${s(d.sttSec)} · AI ${s(d.claudeSec)} · stop→read-back ${s(d.toReadbackSec)}", style = mono)
         Text("heard: ${d.transcript.ifBlank { "—" }}", style = mono)
-        Text("claude: ${d.json.ifBlank { "—" }}", style = mono, maxLines = 12)
+        Text("ai json: ${d.json.ifBlank { "—" }}", style = mono, maxLines = 12)
         Spacer(Modifier.height(8.dp))
         Button(onClick = { vm.runTestSentences() }, enabled = !running) {
             Text(if (running) "Running… ${results.size}/10" else "Run test sentences")

@@ -18,11 +18,11 @@ ASHA workers: cheap Android phones, patchy internet, limited reading and typing 
 
 ## Tech
 - Kotlin + Jetpack Compose, minSdk 26 (Android 8), must run on 2 GB RAM phones
-- Speech-to-text: Sarvam AI API, falling back to Android SpeechRecognizer ("hi-IN") when offline
+- Speech-to-text: Google's Android SpeechRecognizer ("hi-IN"), on-device when the Hindi pack is installed, continuous across pauses (`voice/Speech.kt`). Sarvam is optional, used only when `SARVAM_API_KEY` is set and online
 - Text-to-speech: Android TextToSpeech in Hindi (free, on-device)
-- LLM: Claude Haiku 5.5 (`claude-haiku-5-5`) turns transcripts into strict JSON visit records
+- Form filling: free Gemini API (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`) turns transcripts into strict JSON for one form; Claude Haiku 5.5 (`claude-haiku-5-5`) is an optional provider (`AI_PROVIDER=claude`). Both sit behind `ai/Ai.kt`, and every value is re-validated in code. Free-tier Gemini prompts may be used by Google: demo data only
 - Room for local storage, WorkManager for background sync
-- API keys (`SARVAM_API_KEY`, `ANTHROPIC_API_KEY`) live in `local.properties`, are read into BuildConfig, and are never committed or hard-coded
+- Keys and settings (`AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, optional `ANTHROPIC_API_KEY`, `SARVAM_API_KEY`) live in `local.properties`, are read into BuildConfig, and are never committed or hard-coded
 
 ## Rules
 - Danger signs are fixed rules in Kotlin code, never decided by the LLM. Never diagnose; always advise referral to the ANM or 108.

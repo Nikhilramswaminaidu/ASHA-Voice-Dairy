@@ -1,40 +1,61 @@
-package com.asha.voicediary.voice
+package com.asha.voicediary.ai
 
-import com.anthropic.client.AnthropicClient
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.core.JsonValue
-import com.anthropic.models.messages.CacheControlEphemeral
-import com.anthropic.models.messages.JsonOutputFormat
-import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.models.messages.OutputConfig
-import com.anthropic.models.messages.StopReason
-import com.anthropic.models.messages.TextBlockParam
 import com.asha.voicediary.BuildConfig
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.logic.Forms
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.time.Duration
 import java.time.LocalDate
 
-/** What the LLM heard. Decisions (form fit, name match, questions, danger) stay in code. */
-data class Extraction(val form: String, val values: Map<String, String>, val heardName: String, val candidateIds: List<Long>, val unclear: String, val raw: String = "")
+/** What the AI heard. Decisions (form fit, name match, questions, danger) stay in code. */
+data class Extraction(
+    val form: String, val values: Map<String, String>, val heardName: String,
+    val candidateIds: List<Long>, val unclear: String, val raw: String = "",
+)
+
+/** One AI provider that turns Hinglish speech into values for one official register form (asha-forms.json). */
+interface VisitExtractor {
+    val label: String              // provider + model, for the debug panel
+    fun available(): Boolean       // key present
+    /** Sends the cached-static [system] prompt and the per-visit [user] message; returns the model's JSON text. */
+    suspend fun complete(system: String, user: String, schema: Map<String, Any>): String
+}
 
 /**
- * Turns Hinglish speech into values for one official register form (asha-forms.json) with Claude Haiku.
- * Facts only, never advice. Every value is re-validated against the field's type and options in code.
+ * The only door the rest of the app uses. Picks the provider from local.properties (AI_PROVIDER, default gemini),
+ * builds the prompt, and re-validates every value against the form in code. Never trusts the model's JSON.
+ * Gemini's free tier may use prompts to improve Google's products: fine for the made-up demo village only.
+ * For real patient data use a paid tier (or Claude) and a backend that holds the keys.
  */
-object Extractor {
-    private const val MODEL = "claude-haiku-5-5"
+object Ai {
+    private val provider: VisitExtractor
+        get() = if (BuildConfig.AI_PROVIDER.equals("claude", true)) ClaudeExtractor else GeminiExtractor
 
-    private val client: AnthropicClient by lazy {
-        AnthropicOkHttpClient.builder().apiKey(BuildConfig.ANTHROPIC_API_KEY)
-            .timeout(Duration.ofSeconds(20)).maxRetries(1) // one retry on network errors; then the visit is queued
-            .build()
+    val label get() = provider.label
+    fun available() = provider.available()
+
+    /** How a spoken correction after the read-back is sent: only the fields she names change. */
+    fun correction(speech: String) = "Sudhaar (correction) — sirf yeh badlo, baaki values waise hi rakho: $speech"
+
+    /**
+     * First extraction ([form] = null), an answer to a question, or a spoken correction.
+     * Returns the merged values (existing + new) for the form, validated in code.
+     */
+    suspend fun update(form: String?, current: Map<String, String>, speech: String, patients: List<Patient>): Extraction {
+        val user = buildString {
+            appendLine("Today: ${LocalDate.now()}")
+            appendLine("PATIENT LIST (id: name, family, kind):")
+            patients.forEach { appendLine("${it.id}: ${it.name}, ${it.family}, ${it.kind}") }
+            if (form != null) appendLine("CURRENT FORM: $form\nCURRENT VALUES: ${JSONObject(current)}")
+            appendLine("NEW SPEECH FROM ASHA: $speech")
+        }
+        val raw = provider.complete(Prompt.SYSTEM, user, Prompt.schema)
+        return Prompt.parse(raw, form, current)
     }
+}
 
-    private val RULES = """
+/** The shared prompt, output schema and parser. Same for every provider. */
+object Prompt {
+    val RULES = """
         You fill an official Indian health register form for an ASHA (village health worker) from what she said.
         Input is spoken Hindi mixed with English and regional words, transcribed by a machine, and may contain
         transcription errors. Infer the intended words.
@@ -77,12 +98,12 @@ object Extractor {
         FORMS (field id (type, unit): options — label):
     """.trimIndent()
 
-    /** Static prompt: rules + every form's askable fields. Cached; volatile data goes in the user turn. */
-    private val SYSTEM: String by lazy {
+    /** Static prompt: rules + every form's askable fields (ids, types, options, required; no Hindi questions). */
+    val SYSTEM: String by lazy {
         RULES + "\n" + Forms.all.joinToString("\n") { f ->
             "\n## ${f.id} — ${f.title}\n" + f.fields.filter { it.asked }.joinToString("\n") { x ->
                 buildString {
-                    append("- ${x.id} (${x.type}${x.unit?.let { ", $it" } ?: ""})")
+                    append("- ${x.id} (${x.type}${x.unit?.let { ", $it" } ?: ""}${if (x.required) ", required" else ""})")
                     if (x.options.isNotEmpty()) append(": ${x.options.joinToString("|")}")
                     append(" — ${x.label}")
                 }
@@ -90,7 +111,7 @@ object Extractor {
         }
     }
 
-    private val schema: Map<String, Any> by lazy {
+    val schema: Map<String, Any> by lazy {
         val fieldIds = Forms.all.flatMap { f -> f.fields.filter { it.asked }.map { it.id } }.distinct()
         mapOf(
             "type" to "object",
@@ -113,63 +134,22 @@ object Extractor {
         )
     }
 
-    fun available() = BuildConfig.ANTHROPIC_API_KEY.isNotBlank()
-
-    /** How a spoken correction after the read-back is sent: only the fields she names change. */
-    fun correction(speech: String) = "Sudhaar (correction) — sirf yeh badlo, baaki values waise hi rakho: $speech"
-
-    /**
-     * First extraction ([form] = null), an answer to a question, or a spoken correction.
-     * Returns the merged values (existing + new) for the form, validated in code.
-     */
-    suspend fun update(form: String?, current: Map<String, String>, speech: String, patients: List<Patient>): Extraction =
-        withContext(Dispatchers.IO) {
-            val today = LocalDate.now()
-            val user = buildString {
-                appendLine("Today: $today")
-                appendLine("PATIENT LIST (id: name, family, kind):")
-                patients.forEach { appendLine("${it.id}: ${it.name}, ${it.family}, ${it.kind}") }
-                if (form != null) appendLine("CURRENT FORM: $form\nCURRENT VALUES: ${JSONObject(current)}")
-                appendLine("NEW SPEECH FROM ASHA: $speech")
-            }
-            val params = MessageCreateParams.builder()
-                .model(MODEL)
-                .maxTokens(4000L)
-                .systemOfTextBlockParams(listOf(
-                    TextBlockParam.builder().text(SYSTEM).cacheControl(CacheControlEphemeral.builder().build()).build()
-                ))
-                .outputConfig(
-                    OutputConfig.builder()
-                        .effort(OutputConfig.Effort.LOW)
-                        .format(
-                            JsonOutputFormat.builder().schema(
-                                JsonOutputFormat.Schema.builder()
-                                    .putAllAdditionalProperties(schema.mapValues { JsonValue.from(it.value) })
-                                    .build()
-                            ).build()
-                        )
-                        .build()
-                )
-                .addUserMessage(user)
-                .build()
-            val msg = client.messages().create(params)
-            if (msg.stopReason().orElse(null) == StopReason.REFUSAL) error("refused")
-            val raw = msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
-            val o = JSONObject(raw)
-            val formId = form ?: o.getString("form_id")
-            val spec = Forms.form(formId)
-            val arr = o.getJSONArray("values")
-            val fresh = List(arr.length()) { arr.getJSONObject(it) }.mapNotNull { e ->
-                val f = spec.field(e.getString("field"))?.takeIf { it.asked } ?: return@mapNotNull null
-                Forms.clean(f, e.getString("value"))?.let { f.id to it }
-            }.toMap()
-            Extraction(
-                form = spec.id,
-                values = current + fresh,
-                heardName = o.optString("patient_name_heard"),
-                candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.getLong(it) } } ?: emptyList(),
-                unclear = o.optString("unclear_part"),
-                raw = raw,
-            )
-        }
+    /** Parses the model JSON; keeps the current form if given; drops fields not in the form; cleans each value. */
+    fun parse(raw: String, form: String?, current: Map<String, String>): Extraction {
+        val o = JSONObject(raw)
+        val spec = Forms.form(form ?: o.getString("form_id"))
+        val arr = o.getJSONArray("values")
+        val fresh = List(arr.length()) { arr.getJSONObject(it) }.mapNotNull { e ->
+            val f = spec.field(e.optString("field"))?.takeIf { it.asked } ?: return@mapNotNull null
+            Forms.clean(f, e.optString("value"))?.let { f.id to it }
+        }.toMap()
+        return Extraction(
+            form = spec.id,
+            values = current + fresh,
+            heardName = o.optString("patient_name_heard"),
+            candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.optLong(it) } } ?: emptyList(),
+            unclear = o.optString("unclear_part"),
+            raw = raw,
+        )
+    }
 }

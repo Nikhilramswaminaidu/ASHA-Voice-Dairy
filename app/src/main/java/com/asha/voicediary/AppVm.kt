@@ -16,8 +16,8 @@ import com.asha.voicediary.logic.Form
 import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
 import com.asha.voicediary.logic.num
-import com.asha.voicediary.voice.Extraction
-import com.asha.voicediary.voice.Extractor
+import com.asha.voicediary.ai.Ai
+import com.asha.voicediary.ai.Extraction
 import com.asha.voicediary.voice.Heard
 import com.asha.voicediary.voice.SentenceRunner
 import com.asha.voicediary.voice.Speech
@@ -42,7 +42,7 @@ enum class Stage { Idle, Listening, Thinking, Speaking, Saved }
 
 /** Debug panel (debug builds only): what was heard, what Claude returned, and where the time went. */
 data class DebugInfo(
-    val transcript: String = "", val json: String = "", val engine: String = "",
+    val transcript: String = "", val json: String = "", val engine: String = "", val ai: String = "",
     val sttSec: Double? = null, val claudeSec: Double? = null, val toReadbackSec: Double? = null,
 )
 
@@ -71,15 +71,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** Debug: run the plan's test sentences through Claude + validator + danger rules (no mic, no save). */
     fun runTestSentences() {
         if (testsRunning.value) return
-        if (!Extractor.available()) {
+        if (!Ai.available()) {
             val c = SentenceRunner.cases(LocalDate.now()).first()
-            testResults.value = listOf(SentenceRunner.Outcome(c, listOf("ANTHROPIC_API_KEY is empty in local.properties"), 0, ""))
+            testResults.value = listOf(SentenceRunner.Outcome(c, listOf("AI key is empty in local.properties (${com.asha.voicediary.ai.Ai.label})"), 0, ""))
             return
         }
         testsRunning.value = true; testResults.value = emptyList()
         viewModelScope.launch {
             try {
-                SentenceRunner.runAll(DemoData.patients(LocalDate.now().toEpochDay())) { o -> testResults.value = testResults.value + o }
+                SentenceRunner.runAll(DemoData.patients(LocalDate.now().toEpochDay()), gapMs = 5_000) { o -> testResults.value = testResults.value + o }
             } finally { testsRunning.value = false }
         }
     }
@@ -140,18 +140,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
 
         val draft = queued ?: Visit(transcript = heard.text, audioPath = heard.audioPath)
-        if (heard.text.isBlank() || !Extractor.available() || !speech.online()) return queue(draft)
+        if (heard.text.isBlank() || !Ai.available() || !speech.online()) return queue(draft)
 
         stage.value = Stage.Thinking
         val t0 = android.os.SystemClock.elapsedRealtime()
-        var x: Extraction = runCatching { Extractor.update(null, emptyMap(), heard.text, patients.value) }
+        var x: Extraction = runCatching { Ai.update(null, emptyMap(), heard.text, patients.value) }
             .onFailure { debug.value = debug.value.copy(json = "error: ${it.message}") }
             .getOrNull() ?: return queue(draft)
-        debug.value = debug.value.copy(json = x.raw, claudeSec = (android.os.SystemClock.elapsedRealtime() - t0) / 1000.0)
+        debug.value = debug.value.copy(json = x.raw, ai = Ai.label, claudeSec = (android.os.SystemClock.elapsedRealtime() - t0) / 1000.0)
         val form = Forms.form(x.form)
 
         suspend fun apply(speechText: String) {
-            runCatching { Extractor.update(form.id, x.values, speechText, patients.value) }.getOrNull()?.let { x = x.copy(values = it.values) }
+            runCatching { Ai.update(form.id, x.values, speechText, patients.value) }.getOrNull()?.let { x = x.copy(values = it.values) }
         }
 
         // Ask to repeat only the garbled part.
@@ -190,7 +190,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             if (Rules.isYes(ans)) return save(form, x.values, patient, draft)
             if (ans.isBlank()) return@repeat
             val correction = if (ans.split(" ").size <= 2) { say("Kya badalna hai?"); hearText() } else ans
-            if (correction.isNotBlank()) apply(Extractor.correction(correction))
+            if (correction.isNotBlank()) apply(Ai.correction(correction))
         }
         say("Confirm nahi hua. Visit baad mein confirm karne ke liye rakh li hai.")
         queue(draft)
@@ -262,11 +262,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         Rules.bpFromText(v.transcript)?.let { (s, d) ->
             if (s >= 140 || d >= 90) return showDanger("BP $s/$d", listOfNotNull(Forms.rules["anc_high_bp"]))
         }
-        val warnKey = !Extractor.available() && !keyWarned
-        if (!Extractor.available()) keyWarned = true
+        val warnKey = !Ai.available() && !keyWarned
+        if (!Ai.available()) keyWarned = true
         say(when {
-            warnKey -> "Claude ki API key nahi daali gayi hai. Awaaz save kar li hai. Key daalne ke baad confirm karenge."
-            !Extractor.available() -> "Awaaz save kar li hai."
+            warnKey -> "AI ki API key nahi daali gayi hai. Awaaz save kar li hai. Key daalne ke baad confirm karenge."
+            !Ai.available() -> "Awaaz save kar li hai."
             v.transcript.isBlank() -> "Awaaz samajh nahi aayi. Awaaz save kar li hai, baad mein confirm karenge."
             else -> "Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge."
         })

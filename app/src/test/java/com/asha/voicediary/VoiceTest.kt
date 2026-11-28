@@ -2,8 +2,8 @@ package com.asha.voicediary
 
 import com.asha.voicediary.data.DemoData
 import com.asha.voicediary.logic.Forms
-import com.asha.voicediary.voice.Extraction
-import com.asha.voicediary.voice.Extractor
+import com.asha.voicediary.ai.Ai
+import com.asha.voicediary.ai.Extraction
 import com.asha.voicediary.voice.SentenceRunner
 import com.asha.voicediary.voice.TranscriptJoiner
 import kotlinx.coroutines.runBlocking
@@ -43,12 +43,13 @@ class VoiceTest {
         assertTrue(out.all { it.pass })
     }
 
-    /** Real Claude run of the plan's sentences. Skipped unless ANTHROPIC_API_KEY is in local.properties. */
+    /** Real Claude run of the plan's sentences. Skipped unless the chosen provider's key is in local.properties. */
     @Test fun liveTestSentences() = runBlocking {
-        assumeTrue("no ANTHROPIC_API_KEY", Extractor.available())
-        val out = SentenceRunner.runAll(DemoData.patients(LocalDate.now().toEpochDay()))
+        assumeTrue("no AI key", Ai.available())
+        val out = SentenceRunner.runAll(DemoData.patients(LocalDate.now().toEpochDay()), gapMs = 5_000)
         val report = buildString {
             out.forEach { appendLine("${if (it.pass) "PASS" else "FAIL"} | ${it.case.id} | ${it.case.title} | ${it.ms} ms | ${it.problems.joinToString("; ")}") }
+            appendLine("model: ${Ai.label}")
             appendLine("median ms: ${out.map { it.ms }.sorted()[out.size / 2]}")
             out.forEach { appendLine("RAW ${it.case.id}: ${it.raw}") }
         }
