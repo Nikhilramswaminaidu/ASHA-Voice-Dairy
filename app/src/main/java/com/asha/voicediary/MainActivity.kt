@@ -90,6 +90,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!hasMic()) requestPerms()
         handle(intent)
+        // Dark status/nav icons on the light paper background.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = true; isAppearanceLightNavigationBars = true
+        }
         setContent { AshaTheme { AppUi(vm, this) } }
     }
 

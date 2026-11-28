@@ -22,7 +22,7 @@ so `git log --oneline` shows progress and any step can be rolled back.
       emil-design-eng motion curves, `pressable()` (scale 0.97 on press, no ripple), icon chips.
       Restyles every screen at once, because all of them use Label/BigButton/Card/Page.
       Check on the phone: cards are white on warm paper with a hairline edge; buttons shrink slightly when pressed.
-- [x] **Step 2: Home and the mic hero** (apple-design, animate) — built; phone check pending
+- [x] **Step 2: Home and the mic hero** (apple-design, animate) — checked on phone 2026-11-28
       Mic ring follows the voice level with a critically damped spring; status text cross-fades between stages;
       2×2 tile grid with clear hierarchy; haptic tick on mic start/stop, in the same frame as the visual.
 - [ ] **Step 3: Screen transitions** (choreograph, gestures)
