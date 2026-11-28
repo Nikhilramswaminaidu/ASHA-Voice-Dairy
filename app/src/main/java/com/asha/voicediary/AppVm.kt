@@ -146,7 +146,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val t0 = android.os.SystemClock.elapsedRealtime()
         var x: Extraction = runCatching { Ai.update(null, emptyMap(), heard.text, patients.value) }
             .onFailure { debug.value = debug.value.copy(json = "error: ${it.message}") }
-            .getOrNull() ?: return queue(draft)
+            .getOrNull() ?: return queue(draft, if (speech.online()) "AI se jawab nahi mila. Awaaz save kar li hai, thodi der baad confirm karenge." else null)
         debug.value = debug.value.copy(json = x.raw, ai = Ai.label, claudeSec = (android.os.SystemClock.elapsedRealtime() - t0) / 1000.0)
         val form = Forms.form(x.form)
 
@@ -166,8 +166,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             Rules.matchPatients(hearText(), eligible(form)).singleOrNull()
         }
         if (form.id != "pregnancy_registration" && patient == null) {
-            say("Naam samajh nahi aaya. Yeh visit baad mein confirm karne ke liye rakh li hai.")
-            return queue(draft)
+            return queue(draft, "Naam samajh nahi aaya. Yeh visit baad mein confirm karne ke liye rakh li hai.")
         }
 
         // Ask the register's spoken question for every required field she didn't say (ask-when rules apply).
@@ -192,8 +191,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val correction = if (ans.split(" ").size <= 2) { say("Kya badalna hai?"); hearText() } else ans
             if (correction.isNotBlank()) apply(Ai.correction(correction))
         }
-        say("Confirm nahi hua. Visit baad mein confirm karne ke liye rakh li hai.")
-        queue(draft)
+        queue(draft, "Confirm nahi hua. Visit baad mein confirm karne ke liye rakh li hai.")
     }
 
     /** Patients this form can be about (e.g. PNC → mothers); everyone if none fit. */
@@ -255,7 +253,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     /** Offline / failed: keep the voice note, sync later, never auto-save AI output. */
-    private suspend fun queue(v: Visit) {
+    /** [reason]: what to tell her. Without one, the real cause is spoken; "no internet" only when actually offline. */
+    private suspend fun queue(v: Visit, reason: String? = null) {
         dao.save(v.copy(status = "PENDING"))
         Workers.enqueueSync(getApplication())
         // Safety net that needs no internet: a spoken BP over 140/90.
@@ -265,10 +264,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val warnKey = !Ai.available() && !keyWarned
         if (!Ai.available()) keyWarned = true
         say(when {
+            reason != null -> reason
             warnKey -> "AI ki API key nahi daali gayi hai. Awaaz save kar li hai. Key daalne ke baad confirm karenge."
             !Ai.available() -> "Awaaz save kar li hai."
             v.transcript.isBlank() -> "Awaaz samajh nahi aayi. Awaaz save kar li hai, baad mein confirm karenge."
-            else -> "Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge."
+            !speech.online() -> "Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge."
+            else -> "Awaaz save kar li hai, baad mein confirm karenge."
         })
     }
 

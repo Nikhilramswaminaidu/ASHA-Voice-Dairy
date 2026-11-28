@@ -102,11 +102,23 @@ class RulesTest {
         assertEquals(listOf(sunitaD), Rules.matchPatients("Sunitha Devi", all))
         assertEquals(listOf(raju), Rules.matchPatients("Raju", all))
         assertTrue(Rules.matchPatients("ghar gayi thi", all).isEmpty())
+        assertEquals(listOf(sunitaD), Rules.matchPatients("सुनीता देवी के घर गई थी", all))
+        assertEquals(listOf(sunitaD, sunitaK), Rules.matchPatients("सुनीता", all))
+        assertEquals(listOf(raju), Rules.matchPatients("राजू", all))
+        assertEquals(listOf(pooja), Rules.matchPatients("पूजा के घर गई", all))
     }
 
     @Test fun yesNoAndCommands() {
         assertTrue(Rules.isYes("Haan, sahi hai"))
         assertFalse(Rules.isYes("nahi, BP 140 tha"))
+        // Google returns Devanagari: vowel signs must survive cleaning.
+        assertTrue(Rules.isYes("हाँ, सब जानकारी सही है"))
+        assertTrue(Rules.isYes("जी हां बिल्कुल ठीक है"))
+        assertFalse(Rules.isYes("नहीं, बीपी 140 था"))
+        assertTrue(Rules.isNo("नहीं, बीपी 140 था"))
+        assertEquals(Rules.Command.PLAN, Rules.command("आज किसके घर जाना है?"))
+        assertEquals(Rules.Command.MONEY, Rules.command("इस महीने कितना पैसा बनेगा?"))
+        assertEquals(150 to 100, Rules.bpFromText("बीपी 150 बाई 100"))
         assertEquals(Rules.Command.PLAN, Rules.command("Aaj kiske ghar jaana hai?"))
         assertEquals(Rules.Command.MONEY, Rules.command("Is mahine kitna paisa banega?"))
     }

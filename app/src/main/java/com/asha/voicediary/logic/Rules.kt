@@ -87,14 +87,48 @@ object Rules {
 
     /** Offline safety net: catch "150 by 100", "150/100", "150 over 100" in a raw transcript. */
     fun bpFromText(text: String): Pair<Int, Int>? {
-        val m = Regex("""(\d{2,3})\s*(?:by|over|/|बाय)\s*(\d{2,3})""", RegexOption.IGNORE_CASE).find(text) ?: return null
+        val m = Regex("""(\d{2,3})\s*(?:by|over|/|बाय|बाई|ओवर)\s*(\d{2,3})""", RegexOption.IGNORE_CASE).find(text) ?: return null
         return m.groupValues[1].toInt() to m.groupValues[2].toInt()
     }
 
     // ---------- Phonetic name matching ----------
     private val stop = setOf("ka", "ki", "ke", "ji", "ghar", "gayi", "thi", "beta", "beti", "baccha", "bachcha", "parivaar", "ya", "the", "mein", "maa")
+    private val stopKeys by lazy { (stop + setOf("gaee", "gayee", "maan", "yahaan", "bachche")).map(::phoneticKey).toSet() }
 
-    fun phoneticKey(word: String): String = word.lowercase()
+    // Google returns Hindi in Devanagari ("सुनीता देवी"); names are stored in Roman. Rough phonetic transliteration
+    // is enough because matching is fuzzy. ponytail: no schwa deletion; add it if long names stop matching.
+    private val cons = mapOf(
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n", 'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh",
+        'ञ' to "n", 'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n", 'त' to "t", 'थ' to "th", 'द' to "d",
+        'ध' to "dh", 'न' to "n", 'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m", 'य' to "y", 'र' to "r",
+        'ल' to "l", 'व' to "v", 'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h", 'ळ' to "l",
+    )
+    private val vowels = mapOf(
+        'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee", 'उ' to "u", 'ऊ' to "oo", 'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai",
+        'ओ' to "o", 'औ' to "au", 'ऑ' to "o",
+    )
+    private val signs = mapOf(
+        'ा' to "aa", 'ि' to "i", 'ी' to "ee", 'ु' to "u", 'ू' to "oo", 'ृ' to "ri", 'े' to "e", 'ै' to "ai", 'ो' to "o",
+        'ौ' to "au", 'ॉ' to "o", 'ं' to "n", 'ँ' to "n", 'ः' to "h",
+    )
+
+    /** Devanagari to rough Roman ("सुनीता" -> "suneetaa"); other text is returned unchanged. */
+    fun romanize(text: String): String = buildString {
+        val t = text.replace("\u093C", "") // nukta: क़ -> क is close enough
+        for ((i, c) in t.withIndex()) {
+            val next = t.getOrNull(i + 1)
+            when {
+                c in cons -> { append(cons.getValue(c)); if (next == null || (next !in signs && next != '्')) append('a') }
+                c in vowels -> append(vowels.getValue(c))
+                c in signs -> append(signs.getValue(c))
+                c == '्' -> {}
+                c in '०'..'९' -> append('0' + (c - '०'))
+                else -> append(c)
+            }
+        }
+    }
+
+    fun phoneticKey(word: String): String = romanize(word).lowercase()
         .replace(Regex("[^a-z]"), "")
         .replace("th", "t").replace("dh", "d").replace("ph", "f").replace("sh", "s")
         .replace("bh", "b").replace("kh", "k").replace("gh", "g").replace("chh", "ch")
@@ -119,7 +153,8 @@ object Rules {
 
     /** Patients whose name/family words best match what she said. More than one = ask her which. */
     fun matchPatients(heard: String, patients: List<Patient>): List<Patient> {
-        val words = heard.split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey).filter { it.length > 1 }
+        val words = romanize(heard).split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey)
+            .filter { it.length > 1 && it !in stopKeys }
         if (words.isEmpty()) return emptyList()
         fun keys(s: String) = s.split(Regex("\\s+")).filter { it.lowercase() !in stop }.map(::phoneticKey)
         // Own name counts double: "Raju" means Raju, not his mother whose family label is "Raju ki maa".
@@ -132,9 +167,10 @@ object Rules {
     }
 
     // ---------- Yes / no / commands ----------
-    private fun norm(t: String) = " " + t.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ") + " "
+    // Hindi vowel signs are Unicode marks (\p{M}), not letters: keep them, or "हाँ" becomes "ह" and "सही" becomes "सह".
+    private fun norm(t: String) = " " + t.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim() + " "
     private val noWords = listOf(" nahi ", " nahin ", " nai ", " na ", " galat ", " no ", " नहीं ", " नही ", " गलत ")
-    private val yesWords = listOf(" haan ", " han ", " ha ", " haa ", " sahi ", " theek ", " thik ", " ok ", " okay ", " yes ", " bilkul ", " हाँ ", " हां ", " सही ", " ठीक ")
+    private val yesWords = listOf(" haan ", " han ", " ha ", " haa ", " sahi ", " theek ", " thik ", " ok ", " okay ", " yes ", " bilkul ", " हाँ ", " हां ", " हा ", " सही ", " ठीक ", " बिल्कुल ", " बिलकुल ", " जी ", " ओके ", " correct ", " करेक्ट ")
 
     fun isNo(t: String) = noWords.any { it in norm(t) }
     fun isYes(t: String) = !isNo(t) && yesWords.any { it in norm(t) }
