@@ -45,7 +45,7 @@ Put keys in `local.properties` (`SARVAM_API_KEY=`, `ANTHROPIC_API_KEY=`), rebuil
 Layer: `logic/Forms.kt` (official registers from `assets/asha-forms.json`), `voice/Extractor.kt` (Claude Haiku 5.5 picks the form and fills its fields), `AppVm.kt` (the loop).
 After each, open 📖 Register → tap the visit → every field of the official form is shown (✅ filled, ⚙️ computed, ❓ missing).
 - [ ] **ANC (PW-2):** "Sunita ke ghar gayi thi, BP 150 by 100 hai, pairon mein sujan hai, iron ki sau goliyan di" → asks "Sunita Devi ya Sunita Kumari?" → "Devi" → asks weight in Hindi ("उनका वज़न कितना था?") → "pachpan kilo" → reads back → "nahi, BP 140 by 90 tha" → only BP changes → "haan" → red alert (high BP + swelling)
-- [ ] **Delivery (PW-3):** "Kavita Singh ki delivery kal PHC mein hui, normal, beta hua, dhai kilo, turant roya, ek ghante mein doodh pilaya" → saved; Kavita becomes a mother and "Kavita ka beta" appears in 👪 Patients; low-weight advice is spoken
+- [ ] **Delivery (PW-3):** "Kamla Singh ki delivery kal PHC mein hui, normal, beta hua, dhai kilo, turant roya, ek ghante mein doodh pilaya" → saved; Kamla becomes a mother and "Kamla ka beta" appears in 👪 Patients; low-weight advice is spoken
 - [ ] **PNC / HBNC (PW-4):** "Anita ke ghar gayi, maa ko teen pad lag rahe, bacche ko bukhar hai 100 degree, doodh kam pee raha" → asks the remaining required newborn questions → red alert (baby fever / feeding)
 - [ ] **HBYC:** "Golu ko dekha, wazan saade chhe kilo, MCP card mein peela, maa ka doodh pee raha, teeke poore" → saved with underweight advice
 - [ ] **Eligible couple:** "Meena Kumari, mala-D goli le rahi hai, mahina nahi chhoota" → saved, Meena drops off today's plan

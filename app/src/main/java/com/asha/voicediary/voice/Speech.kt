@@ -8,7 +8,9 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -27,7 +29,12 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.abs
 
-data class Heard(val text: String, val audioPath: String? = null)
+/**
+ * What one listen produced. [engine]: "google-ondevice", "google", "sarvam" or "none".
+ * [sttMs]: time from the end of speech to the transcript. [problem]: "offline_no_hindi" when there is no internet
+ * and no on-device Hindi, so nothing could be recognised.
+ */
+data class Heard(val text: String, val audioPath: String? = null, val engine: String = "", val sttMs: Long = 0, val problem: String? = null)
 
 /** Everything the phone says and hears. */
 class Speech(private val ctx: Context) {
@@ -36,6 +43,8 @@ class Speech(private val ctx: Context) {
     var language = "hi-IN"
     @Volatile private var stopRequested = false
     private var recognizer: SpeechRecognizer? = null
+    /** elapsedRealtime when the last listen stopped (tap, silence or limit). For the debug timings. */
+    var endedAt = 0L; private set
 
     // ---------- Text to speech (on-device, free) ----------
     private val ttsReady = CompletableDeferred<Boolean>()
@@ -79,20 +88,22 @@ class Speech(private val ctx: Context) {
     }
 
     /**
-     * Listen once. Online with a Sarvam key: record a WAV (kept on the phone) and transcribe with Sarvam.
-     * If Sarvam fails the audio is still returned, so the visit can be queued. Offline: Android SpeechRecognizer.
+     * Listen until she taps stop or goes quiet. Main engine: Google's recognizer (on-device when available).
+     * Sarvam only when its key is set and the phone is online; its WAV is kept so a failed upload can be queued.
      */
     suspend fun listen(keyterms: List<String> = emptyList()): Heard {
         stopRequested = false
         partial.value = ""
         if (BuildConfig.SARVAM_API_KEY.isNotBlank() && online()) {
-            val wav = recordWav() ?: return Heard("")
+            val wav = recordWav()
+            endedAt = SystemClock.elapsedRealtime()
+            if (wav == null) return Heard("", engine = "sarvam")
             partial.value = "Sun rahi hoon..."
             val text = runCatching { sarvam(wav, language, keyterms) }.getOrDefault("")
             partial.value = text
-            return Heard(text, wav.absolutePath)
+            return Heard(text, wav.absolutePath, "sarvam", SystemClock.elapsedRealtime() - endedAt)
         }
-        return Heard(recognize())
+        return recognize()
     }
 
     // ponytail: amplitude threshold is a calibration knob; raise it if a noisy village street never "goes silent".
@@ -146,37 +157,109 @@ class Speech(private val ctx: Context) {
         return b.array()
     }
 
-    private suspend fun recognize(): String = withContext(Dispatchers.Main) {
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return@withContext ""
-        val sr = SpeechRecognizer.createSpeechRecognizer(ctx).also { recognizer = it }
+    private sealed interface Session {
+        data class Text(val text: String) : Session
+        data class Failed(val code: Int, val partial: String) : Session
+    }
+
+    // ponytail: stop rules are calibration knobs (plan 1.1): ~5 s with no new words, 2 min in total.
+    private val idleMs = 5_000L
+    private val totalMs = 120_000L
+    private var lastWordAt = 0L
+    private var noOfflineHindi = false // learnt once per app run: skip the offline attempts after they fail
+    private var startedAt = 0L
+
+    private fun timeUp(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return stopRequested || now - lastWordAt > idleMs || now - startedAt > totalMs
+    }
+
+    private fun newRecognizer(onDevice: Boolean): SpeechRecognizer =
+        (if (onDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+        else SpeechRecognizer.createSpeechRecognizer(ctx)).also { recognizer = it }
+
+    /**
+     * Continuous listening on Google's recognizer. It ends a session at every pause, so we keep restarting
+     * and join the pieces until she taps stop, goes quiet for [idleMs], or [totalMs] passes. Main thread only.
+     */
+    private suspend fun recognize(): Heard = withContext(Dispatchers.Main) {
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return@withContext Heard("", engine = "none")
+        var onDevice = !noOfflineHindi && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+        var sr = newRecognizer(onDevice)
+        startedAt = SystemClock.elapsedRealtime(); lastWordAt = startedAt
+        var preferOffline = !noOfflineHindi
+        var text = ""
+        var problem: String? = null
+        var retries = 0
         try {
-            suspendCancellableCoroutine { c ->
-                sr.setRecognitionListener(object : RecognitionListener {
-                    override fun onPartialResults(b: Bundle) {
-                        b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { partial.value = it }
+            while (!timeUp()) {
+                when (val r = session(sr, onDevice, preferOffline, text)) {
+                    is Session.Text -> { text = TranscriptJoiner.join(text, r.text); retries = 0 }
+                    is Session.Failed -> {
+                        android.util.Log.d("AshaStt", "error ${r.code} onDevice=$onDevice preferOffline=$preferOffline online=${online()}")
+                        text = TranscriptJoiner.join(text, r.partial)
+                        when (r.code) {
+                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {} // a pause: listen again
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
+                                if (stopRequested || ++retries > 5) break
+                                sr.destroy(); delay(300); sr = newRecognizer(onDevice)
+                            }
+                            else -> {
+                                if (onDevice) { // e.g. Hindi not downloaded for on-device: switch to the normal recognizer
+                                    onDevice = false; sr.destroy(); delay(300); sr = newRecognizer(false); continue
+                                }
+                                if (preferOffline && online()) { // no offline Hindi pack: use Google's online recognition
+                                    preferOffline = false; noOfflineHindi = true; sr.destroy(); delay(300); sr = newRecognizer(false); continue
+                                }
+                                if (text.isBlank() && !online()) problem = "offline_no_hindi"
+                                break
+                            }
+                        }
                     }
-                    override fun onResults(b: Bundle) {
-                        val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                        partial.value = t; if (c.isActive) c.resume(t)
-                    }
-                    override fun onError(error: Int) { if (c.isActive) c.resume(partial.value) }
-                    override fun onRmsChanged(rms: Float) { level.value = (rms / 10f).coerceIn(0f, 1f) }
-                    override fun onReadyForSpeech(p: Bundle?) { partial.value = "🎙️ Boliye..." }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onBufferReceived(b: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onEvent(t: Int, p: Bundle?) {}
-                })
-                sr.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-                })
-                c.invokeOnCancellation { sr.cancel() }
+                }
             }
         } finally { sr.destroy(); recognizer = null; level.value = 0f }
+        endedAt = SystemClock.elapsedRealtime()
+        partial.value = text
+        Heard(text, engine = if (onDevice) "google-ondevice" else "google", problem = problem)
+    }
+
+    /** One recognizer session: until Google's own end of speech, or our stop rules (watchdog). */
+    private suspend fun session(sr: SpeechRecognizer, onDevice: Boolean, preferOffline: Boolean, soFar: String): Session = coroutineScope {
+        val done = CompletableDeferred<Session>()
+        var last = ""
+        sr.setRecognitionListener(object : RecognitionListener {
+            override fun onPartialResults(b: Bundle) {
+                val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (t.isNotBlank() && t != last) { last = t; lastWordAt = SystemClock.elapsedRealtime() }
+                partial.value = "Sun rahi hoon... " + TranscriptJoiner.join(soFar, t)
+            }
+            override fun onResults(b: Bundle) {
+                val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().ifBlank { last }
+                if (t.isNotBlank()) lastWordAt = SystemClock.elapsedRealtime()
+                done.complete(Session.Text(t))
+            }
+            override fun onError(error: Int) { done.complete(Session.Failed(error, last)) }
+            override fun onRmsChanged(rms: Float) { level.value = (rms / 10f).coerceIn(0f, 1f) }
+            override fun onReadyForSpeech(p: Bundle?) { if (soFar.isBlank()) partial.value = "Sun rahi hoon..." }
+            override fun onBeginningOfSpeech() {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(t: Int, p: Bundle?) {}
+        })
+        sr.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            if (!onDevice && preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        })
+        val watchdog = launch {
+            while (!timeUp()) delay(250)
+            sr.stopListening()                                                  // Google then sends its final result,
+            delay(3_000)
+            done.complete(Session.Failed(SpeechRecognizer.ERROR_CLIENT, last)) // or we stop waiting for it
+        }
+        try { done.await() } finally { watchdog.cancel() }
     }
 
     companion object {

@@ -89,28 +89,29 @@ abstract class AppDb : RoomDatabase() {
 
 /** Made-up demo village "Rampur": 10 families. No real names, Aadhaar or phone numbers. Dates are relative to today. */
 object DemoData {
+    /** The demo village. Also used by the debug test-sentence runner, so its results don't depend on saved data. */
+    fun patients(t: Long) = listOf(
+        Patient(1, "Sunita Devi", "Ramesh ka parivaar", "PREG", lmpDay = t - 212),      // 30 weeks: ANC 3 due
+        Patient(2, "Sunita Kumari", "Suresh ka parivaar", "PREG", lmpDay = t - 125),    // 17 weeks: ANC 2 due
+        Patient(3, "Rekha Yadav", "Mohan ka parivaar", "PREG", lmpDay = t - 65),        // 9 weeks: ANC 1 done
+        Patient(4, "Pooja Sharma", "Vinod ka parivaar", "MOTHER", birthDay = t - 7),    // PHC birth, PNC day 7 due
+        Patient(5, "Pooja ka beta", "Pooja Sharma", "NEWBORN", birthDay = t - 7, motherId = 4),
+        Patient(6, "Anita Verma", "Rakesh ka parivaar", "MOTHER", birthDay = t - 3, homeBirth = true), // home birth, day 3
+        Patient(7, "Anita ki beti", "Anita Verma", "NEWBORN", birthDay = t - 3, homeBirth = true, motherId = 6),
+        Patient(8, "Raju", "Meena Kumari ka beta", "CHILD", birthDay = t - 95),          // HBYC 3 months due
+        Patient(9, "Meena Kumari", "Raju ki maa", "EC"),
+        Patient(10, "Golu", "Geeta Devi ka beta", "CHILD", birthDay = t - 186),         // HBYC 6 months due
+        Patient(11, "Geeta Devi", "Golu ki maa", "EC"),
+        Patient(12, "Kamla Singh", "Ajay ka parivaar", "PREG", lmpDay = t - 255),      // 36 weeks: ANC 4 due
+        Patient(13, "Lakshmi Bai", "Shankar ka parivaar", "MOTHER", birthDay = t - 30),
+        Patient(14, "Lakshmi ka beta", "Lakshmi Bai", "NEWBORN", birthDay = t - 30, motherId = 13),
+        Patient(15, "Savitri Devi", "Ramu ka parivaar", "PREG", lmpDay = t - 160),      // 22 weeks: ANC 2 done
+    )
+
     suspend fun seedIfEmpty(dao: AppDao) {
         if (dao.patientsNow().isNotEmpty()) return
         val t = LocalDate.now().toEpochDay()
-        dao.savePatients(
-            listOf(
-                Patient(1, "Sunita Devi", "Ramesh ka parivaar", "PREG", lmpDay = t - 212),      // 30 weeks: ANC 3 due
-                Patient(2, "Sunita Kumari", "Suresh ka parivaar", "PREG", lmpDay = t - 125),    // 17 weeks: ANC 2 due
-                Patient(3, "Rekha Yadav", "Mohan ka parivaar", "PREG", lmpDay = t - 65),        // 9 weeks: ANC 1 done
-                Patient(4, "Pooja Sharma", "Vinod ka parivaar", "MOTHER", birthDay = t - 7),    // PHC birth, PNC day 7 due
-                Patient(5, "Pooja ka beta", "Pooja Sharma", "NEWBORN", birthDay = t - 7, motherId = 4),
-                Patient(6, "Anita Verma", "Rakesh ka parivaar", "MOTHER", birthDay = t - 3, homeBirth = true), // home birth, day 3
-                Patient(7, "Anita ki beti", "Anita Verma", "NEWBORN", birthDay = t - 3, homeBirth = true, motherId = 6),
-                Patient(8, "Raju", "Meena Kumari ka beta", "CHILD", birthDay = t - 95),          // HBYC 3 months due
-                Patient(9, "Meena Kumari", "Raju ki maa", "EC"),
-                Patient(10, "Golu", "Geeta Devi ka beta", "CHILD", birthDay = t - 186),         // HBYC 6 months due
-                Patient(11, "Geeta Devi", "Golu ki maa", "EC"),
-                Patient(12, "Kavita Singh", "Ajay ka parivaar", "PREG", lmpDay = t - 255),      // 36 weeks: ANC 4 due
-                Patient(13, "Lakshmi Bai", "Shankar ka parivaar", "MOTHER", birthDay = t - 30),
-                Patient(14, "Lakshmi ka beta", "Lakshmi Bai", "NEWBORN", birthDay = t - 30, motherId = 13),
-                Patient(15, "Savitri Devi", "Ramu ka parivaar", "PREG", lmpDay = t - 160),      // 22 weeks: ANC 2 done
-            )
-        )
+        dao.savePatients(patients(t))
         dao.saveRates(
             listOf(
                 Rate("pregnancy_registration", "Garbh panjikaran (PW-1)", 0),

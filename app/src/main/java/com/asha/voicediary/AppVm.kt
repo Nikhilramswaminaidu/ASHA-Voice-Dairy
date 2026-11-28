@@ -7,6 +7,7 @@ import android.os.Vibrator
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.asha.voicediary.data.AppDb
+import com.asha.voicediary.data.DemoData
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.data.Rate
 import com.asha.voicediary.data.Visit
@@ -18,6 +19,7 @@ import com.asha.voicediary.logic.num
 import com.asha.voicediary.voice.Extraction
 import com.asha.voicediary.voice.Extractor
 import com.asha.voicediary.voice.Heard
+import com.asha.voicediary.voice.SentenceRunner
 import com.asha.voicediary.voice.Speech
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,6 +40,12 @@ sealed interface Screen {
 
 enum class Stage { Idle, Listening, Thinking, Speaking, Saved }
 
+/** Debug panel (debug builds only): what was heard, what Claude returned, and where the time went. */
+data class DebugInfo(
+    val transcript: String = "", val json: String = "", val engine: String = "",
+    val sttSec: Double? = null, val claudeSec: Double? = null, val toReadbackSec: Double? = null,
+)
+
 class AppVm(app: Application) : AndroidViewModel(app) {
     private val dao = AppDb.get(app).dao()
     val speech = Speech(app)
@@ -54,6 +62,27 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val verifiedMonth = MutableStateFlow(prefs.getString("verified", "")!!)
 
     private var job: Job? = null
+    private var keyWarned = false
+
+    val debug = MutableStateFlow(DebugInfo())
+    val testResults = MutableStateFlow<List<SentenceRunner.Outcome>>(emptyList())
+    val testsRunning = MutableStateFlow(false)
+
+    /** Debug: run the plan's test sentences through Claude + validator + danger rules (no mic, no save). */
+    fun runTestSentences() {
+        if (testsRunning.value) return
+        if (!Extractor.available()) {
+            val c = SentenceRunner.cases(LocalDate.now()).first()
+            testResults.value = listOf(SentenceRunner.Outcome(c, listOf("ANTHROPIC_API_KEY is empty in local.properties"), 0, ""))
+            return
+        }
+        testsRunning.value = true; testResults.value = emptyList()
+        viewModelScope.launch {
+            try {
+                SentenceRunner.runAll(DemoData.patients(LocalDate.now().toEpochDay())) { o -> testResults.value = testResults.value + o }
+            } finally { testsRunning.value = false }
+        }
+    }
 
     // ---------- Mic ----------
     fun micTap() {
@@ -83,6 +112,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         stage.value = Stage.Listening
         val h = speech.listen(patients.value.flatMap { listOf(it.name) })
         stage.value = Stage.Thinking
+        debug.value = debug.value.copy(transcript = h.text, engine = h.engine, sttSec = h.sttMs / 1000.0)
         return h
     }
 
@@ -90,7 +120,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runVisit(queued: Visit?) {
         vibrate(60)
+        debug.value = DebugInfo()
         var heard = if (queued != null) Heard(Workers.transcribeIfNeeded(queued, language.value), queued.audioPath) else hear()
+        if (heard.problem == "offline_no_hindi") {
+            say("Internet nahi hai, aur phone mein offline Hindi nahi hai. Internet se judiye, phir mic dabaiye.")
+            return
+        }
+        val spokeAt = speech.endedAt
         if (queued == null && heard.text.isBlank() && heard.audioPath == null) {
             say("Samajh nahi aaya. Phir se boliye.")
             heard = hear()
@@ -107,7 +143,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (heard.text.isBlank() || !Extractor.available() || !speech.online()) return queue(draft)
 
         stage.value = Stage.Thinking
-        var x: Extraction = runCatching { Extractor.update(null, emptyMap(), heard.text, patients.value) }.getOrNull() ?: return queue(draft)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        var x: Extraction = runCatching { Extractor.update(null, emptyMap(), heard.text, patients.value) }
+            .onFailure { debug.value = debug.value.copy(json = "error: ${it.message}") }
+            .getOrNull() ?: return queue(draft)
+        debug.value = debug.value.copy(json = x.raw, claudeSec = (android.os.SystemClock.elapsedRealtime() - t0) / 1000.0)
         val form = Forms.form(x.form)
 
         suspend fun apply(speechText: String) {
@@ -143,12 +183,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         // Read back, confirm by voice. A correction changes only that field.
         val name = patient?.fullName ?: x.values["woman_name"] ?: "Nayi mahila"
         repeat(4) {
+            if (debug.value.toReadbackSec == null && spokeAt > 0)
+                debug.value = debug.value.copy(toReadbackSec = (android.os.SystemClock.elapsedRealtime() - spokeAt) / 1000.0)
             say(Forms.summary(form, x.values, name) + ". Sahi hai?")
             val ans = hearText()
             if (Rules.isYes(ans)) return save(form, x.values, patient, draft)
             if (ans.isBlank()) return@repeat
             val correction = if (ans.split(" ").size <= 2) { say("Kya badalna hai?"); hearText() } else ans
-            if (correction.isNotBlank()) apply("Sudhaar (correction) — sirf yeh badlo: $correction")
+            if (correction.isNotBlank()) apply(Extractor.correction(correction))
         }
         say("Confirm nahi hua. Visit baad mein confirm karne ke liye rakh li hai.")
         queue(draft)
@@ -220,7 +262,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         Rules.bpFromText(v.transcript)?.let { (s, d) ->
             if (s >= 140 || d >= 90) return showDanger("BP $s/$d", listOfNotNull(Forms.rules["anc_high_bp"]))
         }
-        say("Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge.")
+        val warnKey = !Extractor.available() && !keyWarned
+        if (!Extractor.available()) keyWarned = true
+        say(when {
+            warnKey -> "Claude ki API key nahi daali gayi hai. Awaaz save kar li hai. Key daalne ke baad confirm karenge."
+            !Extractor.available() -> "Awaaz save kar li hai."
+            v.transcript.isBlank() -> "Awaaz samajh nahi aayi. Awaaz save kar li hai, baad mein confirm karenge."
+            else -> "Internet nahi hai. Awaaz save kar li hai. Internet aane par confirm karenge."
+        })
     }
 
     // ---------- Voice commands ----------

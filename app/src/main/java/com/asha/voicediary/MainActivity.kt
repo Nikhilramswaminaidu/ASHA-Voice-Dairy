@@ -323,6 +323,32 @@ fun Home(vm: AppVm, act: MainActivity) {
             Tile("👪", "परिवार", "Patients", "${patients.size}", C.InkSoft, Modifier.weight(1f)) { vm.go(Screen.Patients) }
             Tile("📖", "रजिस्टर", "Visit register", null, C.InkSoft, Modifier.weight(1f)) { vm.go(Screen.History()) }
         }
+        if (BuildConfig.DEBUG) DebugPanel(vm)
+    }
+}
+
+/** Debug builds only: last transcript, Claude's raw JSON, engine, timings, and the test-sentence runner. */
+@Composable
+fun DebugPanel(vm: AppVm) {
+    val d by vm.debug.collectAsState()
+    val results by vm.testResults.collectAsState()
+    val running by vm.testsRunning.collectAsState()
+    fun s(x: Double?) = x?.let { "%.1f s".format(it) } ?: "—"
+    val mono = T.Caption.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(C.Surface).border(1.dp, C.Line, CardShape).padding(12.dp)) {
+        Text("🐞 Debug", style = T.Body, fontWeight = FontWeight.Bold)
+        Text("engine: ${d.engine.ifBlank { "—" }} · STT ${s(d.sttSec)} · Claude ${s(d.claudeSec)} · stop→read-back ${s(d.toReadbackSec)}", style = mono)
+        Text("heard: ${d.transcript.ifBlank { "—" }}", style = mono)
+        Text("claude: ${d.json.ifBlank { "—" }}", style = mono, maxLines = 12)
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { vm.runTestSentences() }, enabled = !running) {
+            Text(if (running) "Running… ${results.size}/10" else "Run test sentences")
+        }
+        results.forEach { o ->
+            Text("${if (o.pass) "✅" else "❌"} ${o.case.id} ${o.case.title} · ${o.ms / 1000.0}s", style = T.Caption, fontWeight = FontWeight.Bold)
+            o.problems.forEach { Text("   $it", style = mono, color = C.Danger) }
+        }
     }
 }
 

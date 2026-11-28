@@ -15,10 +15,11 @@ import com.asha.voicediary.logic.Forms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.Duration
 import java.time.LocalDate
 
 /** What the LLM heard. Decisions (form fit, name match, questions, danger) stay in code. */
-data class Extraction(val form: String, val values: Map<String, String>, val heardName: String, val candidateIds: List<Long>, val unclear: String)
+data class Extraction(val form: String, val values: Map<String, String>, val heardName: String, val candidateIds: List<Long>, val unclear: String, val raw: String = "")
 
 /**
  * Turns Hinglish speech into values for one official register form (asha-forms.json) with Claude Haiku.
@@ -28,7 +29,9 @@ object Extractor {
     private const val MODEL = "claude-haiku-5-5"
 
     private val client: AnthropicClient by lazy {
-        AnthropicOkHttpClient.builder().apiKey(BuildConfig.ANTHROPIC_API_KEY).build()
+        AnthropicOkHttpClient.builder().apiKey(BuildConfig.ANTHROPIC_API_KEY)
+            .timeout(Duration.ofSeconds(20)).maxRetries(1) // one retry on network errors; then the visit is queued
+            .build()
     }
 
     private val RULES = """
@@ -112,6 +115,9 @@ object Extractor {
 
     fun available() = BuildConfig.ANTHROPIC_API_KEY.isNotBlank()
 
+    /** How a spoken correction after the read-back is sent: only the fields she names change. */
+    fun correction(speech: String) = "Sudhaar (correction) — sirf yeh badlo, baaki values waise hi rakho: $speech"
+
     /**
      * First extraction ([form] = null), an answer to a question, or a spoken correction.
      * Returns the merged values (existing + new) for the form, validated in code.
@@ -148,7 +154,8 @@ object Extractor {
                 .build()
             val msg = client.messages().create(params)
             if (msg.stopReason().orElse(null) == StopReason.REFUSAL) error("refused")
-            val o = JSONObject(msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString(""))
+            val raw = msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
+            val o = JSONObject(raw)
             val formId = form ?: o.getString("form_id")
             val spec = Forms.form(formId)
             val arr = o.getJSONArray("values")
@@ -162,6 +169,7 @@ object Extractor {
                 heardName = o.optString("patient_name_heard"),
                 candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.getLong(it) } } ?: emptyList(),
                 unclear = o.optString("unclear_part"),
+                raw = raw,
             )
         }
 }
