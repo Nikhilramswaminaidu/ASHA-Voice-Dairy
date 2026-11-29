@@ -230,7 +230,7 @@ fun Home(vm: AppVm, act: MainActivity) {
     val rates by vm.rates.collectAsState()
     val pending = visits.filter { it.status == "PENDING" }
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
-    val money = remember(visits, rates) { Rules.claim(visits, rates).sumOf { it.amount } }
+    val money = remember(visits, rates, patients) { Rules.claim(visits, rates, patients).sumOf { it.amount } }
     val alerts = visits.count { v -> v.status == "SAVED" && v.danger.any { Forms.rules[it]?.refer == true } && v.day >= LocalDate.now().toEpochDay() - 30 }
     val listening = stage == Stage.Listening
     // Ring follows the voice: critically damped spring, so it tracks without wobbling (apple-design §4).
@@ -583,21 +583,22 @@ fun PlanScreen(vm: AppVm) {
 fun MoneyScreen(vm: AppVm) {
     val visits by vm.visits.collectAsState()
     val rates by vm.rates.collectAsState()
+    val patients by vm.patients.collectAsState()
     val verified by vm.verifiedMonth.collectAsState()
     val month = LocalDate.now()
     val monthKey = "${month.year}-${month.monthValue}"
-    val lines = remember(visits, rates) { Rules.claim(visits, rates) }
+    val lines = remember(visits, rates, patients) { Rules.claim(visits, rates, patients) }
     Page(vm, "💰", "मेरा पैसा — ${month.format(DateTimeFormatter.ofPattern("MMMM", Locale("hi", "IN")))}", "Monthly incentive claim") {
         LazyColumn {
             item {
                 BigButton("🔊", "सुनाओ", "Read aloud", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.readMoney() }
-                Text("दर बदलने के लिए − / + दबाएँ · Tap − / + to edit rates (demo rates)", fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp))
+                Text("NHM 2025-26 दरें · राज्य की दर अलग हो तो − / + दबाएँ · NHM rates; tap − / + for your state", fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp))
             }
             items(lines) { l ->
                 Card {
                     Text(l.rate.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${l.count} × ", fontSize = 20.sp)
+                        Text(if (l.rate.type == "routine") "हर माह " else "${l.count} × ", fontSize = 20.sp)
                         RateBtn("−") { vm.changeRate(l.rate, -10) }
                         Text("₹${l.rate.rupees}", fontSize = 20.sp, modifier = Modifier.padding(horizontal = 8.dp))
                         RateBtn("+") { vm.changeRate(l.rate, 10) }
@@ -610,6 +611,8 @@ fun MoneyScreen(vm: AppVm) {
                 Card(border = Green) {
                     Label("🧾", "कुल: ₹${lines.sumOf { it.amount }}", "Total claim this month", big = true)
                 }
+                Spacer(Modifier.height(8.dp))
+                BigButton("📤", "ANM को भेजें", "Send claim to ANM / facilitator", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.sendClaim() }
                 Spacer(Modifier.height(8.dp))
                 if (verified == monthKey)
                     Label("✅", "ANM द्वारा सत्यापित", "Verified by ANM", color = Green)

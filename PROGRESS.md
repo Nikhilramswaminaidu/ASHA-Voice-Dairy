@@ -21,6 +21,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Name said once (29 Nov): a name in the first sentence is never asked again. Registration copies the heard name into `woman_name`; other visits match the whole first sentence against the village before asking. Unit test passes; not yet spoken on the phone.
 
+- Incentive claim (29 Nov): follows the official NHM 2025-26 rate list (Annexure I), not flat per-visit fees. Routine Rs 2000/month; JSY Rs 600 per institutional delivery (rural); HRP ANC Rs 100/visit max 3; HBNC Rs 250 on the 6th visit (7th for home birth); HBYC Rs 50/visit max 5. "ANM ko bhejein" sends the claim with each earning visit as proof via the share sheet. Unit test passes; not yet on the phone.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).

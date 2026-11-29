@@ -254,18 +254,57 @@ object Rules {
         else "Aaj ${due.size} visit baaki hain. " + due.mapIndexed { i, d -> "${i + 1}. ${d.patient.fullName}, ${d.reason}." }.joinToString(" ")
 
     // ---------- Incentive claim ----------
-    data class ClaimLine(val rate: Rate, val count: Int) { val amount get() = rate.rupees * count }
+    // ASHAs get no wage or flat per-visit fee: NHM pays per completed activity (NHM "ASHA Incentives" Annexure I,
+    // 2025-26). Each line follows one official rule and is computed from saved visits only, so a confirmed visit
+    // shows up in the claim at once. Rates stay editable because states top up or change them.
+    val defaultRates = listOf(
+        Rate("routine", "Niyamit kaam (VHND, baithak, register, suchiyan)", 2000), // items 1-4: 200+150+150+5×300
+        Rate("jsy", "JSY: garbh jaanch + sansthagat prasav (gaon)", 600),         // Rs 300 ANC + Rs 300 delivery, rural
+        Rate("hrp_anc", "Jokhim garbh follow-up (HRP, max 3)", 100),              // E-PMSMA: Rs 100/visit, up to 3
+        Rate("hbnc", "HBNC: 6 visit poore (ghar prasav: 7)", 250),                // per newborn, after the last visit
+        Rate("hbyc", "HBYC: bacche ki ghar visit (max 5)", 50),                   // Rs 50/visit, Rs 250 per child
+    )
 
-    fun claim(visits: List<Visit>, rates: List<Rate>, month: LocalDate = LocalDate.now()): List<ClaimLine> {
-        val inMonth = visits.filter {
-            it.status == "SAVED" && LocalDate.ofEpochDay(it.day).let { d -> d.year == month.year && d.month == month.month }
-        }
-        return rates.map { r -> ClaimLine(r, inMonth.count { it.form == r.type }) }
+    /** One claim line; [evidence] = the visits that earn it (sent to the ANM as proof). */
+    data class ClaimLine(val rate: Rate, val count: Int, val evidence: List<Visit> = emptyList()) { val amount get() = rate.rupees * count }
+
+    fun claim(visits: List<Visit>, rates: List<Rate>, patients: List<Patient>, month: LocalDate = LocalDate.now()): List<ClaimLine> {
+        fun inMonth(v: Visit) = LocalDate.ofEpochDay(v.day).let { it.year == month.year && it.month == month.month }
+        val saved = visits.filter { it.status == "SAVED" }.sortedWith(compareBy({ it.day }, { it.createdAt }))
+        val byPatient = saved.groupBy { it.patientId }
+        /** A patient's 1st..[max]th visits of [form] (that pass [ok]) that fall in this month. */
+        fun capped(form: String, max: Int, ok: (Visit) -> Boolean = { true }) =
+            byPatient.values.flatMap { vs -> vs.filter { it.form == form && ok(it) }.take(max) }.filter(::inMonth)
+        val home = patients.filter { it.homeBirth }.map { it.id }.toSet()
+        val earned = mapOf(
+            "jsy" to saved.filter { it.form == "delivery_outcome" && it.values["delivery_place"].let { p -> p != null && p != "home" } && inMonth(it) },
+            "hrp_anc" to capped("anc_visit", 3) { it.danger.isNotEmpty() },
+            // The visit that completes the HBNC schedule (6th, or 7th after a home birth) earns the newborn's Rs 250.
+            "hbnc" to byPatient.mapNotNull { (id, vs) -> vs.filter { it.form == "pnc_hbnc_visit" }.getOrNull(if (id in home) 6 else 5) }
+                .filter(::inMonth),
+            "hbyc" to capped("hbyc_visit", 5),
+        )
+        return rates.map { r -> if (r.type == "routine") ClaimLine(r, 1) else earned[r.type].orEmpty().let { ClaimLine(r, it.size, it) } }
     }
 
     fun moneySpeech(lines: List<ClaimLine>): String {
         val total = lines.sumOf { it.amount }
-        val parts = lines.filter { it.count > 0 }.joinToString(" ") { "${it.rate.label}: ${it.count} visit, ${it.amount} rupaye." }
+        val parts = lines.filter { it.count > 0 }.joinToString(" ") { "${it.rate.label}: ${it.amount} rupaye." }
         return "Is mahine ab tak $total rupaye banenge. $parts"
+    }
+
+    /** The monthly claim as plain text for the ANM / ASHA facilitator: totals plus each earning visit as proof. */
+    fun claimText(lines: List<ClaimLine>, patients: List<Patient>, month: LocalDate = LocalDate.now()): String = buildString {
+        val names = patients.associate { it.id to it.fullName }
+        appendLine("ASHA protsahan rashi daava / Incentive claim - ${month.month} ${month.year}")
+        appendLine("Gaon: Demo village (demo data)")
+        lines.filter { it.amount > 0 }.forEach { l ->
+            appendLine()
+            appendLine("${l.rate.label}: ${l.count} x Rs ${l.rate.rupees} = Rs ${l.amount}")
+            l.evidence.forEach { v -> appendLine("  - ${LocalDate.ofEpochDay(v.day)}  ${names[v.patientId] ?: "?"}") }
+        }
+        appendLine()
+        appendLine("Kul / Total: Rs ${lines.sumOf { it.amount }}")
+        append("ANM / ASHA facilitator kripya satyapit karein (verify) aur PFMS bhugtan ke liye block ko bhejein.")
     }
 }

@@ -339,8 +339,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun readMoney() = viewModelScope.launch {
         screen.value = Screen.Money
-        say(Rules.moneySpeech(Rules.claim(visits.value, rates.value)))
+        say(Rules.moneySpeech(Rules.claim(visits.value, rates.value, patients.value)))
         stage.value = Stage.Idle
+    }
+
+    /** Sends this month's claim to the ANM / ASHA facilitator through the share sheet (WhatsApp, SMS, email). */
+    fun sendClaim() {
+        val text = Rules.claimText(Rules.claim(visits.value, rates.value, patients.value), patients.value)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, "ASHA incentive claim")
+            .putExtra(android.content.Intent.EXTRA_TEXT, text)
+        getApplication<Application>().startActivity(
+            android.content.Intent.createChooser(send, "ANM ko bhejein").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun sayOnce(text: String) = viewModelScope.launch { speech.say(text) }

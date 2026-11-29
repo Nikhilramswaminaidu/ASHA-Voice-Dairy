@@ -3,6 +3,7 @@ package com.asha.voicediary.data
 import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import com.asha.voicediary.logic.Rules
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -46,7 +47,7 @@ data class Visit(
     val flags: List<String> = emptyList(),
 )
 
-/** Editable incentive rate per form (rupees). Only HBYC ₹50 is a national rate; the rest are demo values. */
+/** Editable incentive rate (rupees) per NHM activity; defaults in [Rules.defaultRates]. */
 @Entity
 data class Rate(@PrimaryKey val type: String, val label: String, val rupees: Int)
 
@@ -69,6 +70,8 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePatients(p: List<Patient>)
     @Query("SELECT * FROM Rate") fun rates(): Flow<List<Rate>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRates(r: List<Rate>)
+    @Query("SELECT * FROM Rate") suspend fun ratesNow(): List<Rate>
+    @Query("DELETE FROM Rate") suspend fun clearRates()
 }
 
 @Database(entities = [Patient::class, Visit::class, Rate::class], version = 2, exportSchema = false)
@@ -109,19 +112,11 @@ object DemoData {
     )
 
     suspend fun seedIfEmpty(dao: AppDao) {
+        // Official NHM activity rates; also replaces the old per-form demo rates on phones that already have data.
+        if (dao.ratesNow().none { it.type == "routine" }) { dao.clearRates(); dao.saveRates(Rules.defaultRates) }
         if (dao.patientsNow().isNotEmpty()) return
         val t = LocalDate.now().toEpochDay()
         dao.savePatients(patients(t))
-        dao.saveRates(
-            listOf(
-                Rate("pregnancy_registration", "Garbh panjikaran (PW-1)", 0),
-                Rate("anc_visit", "Garbh jaanch (ANC)", 100),
-                Rate("delivery_outcome", "Sansthagat prasav (delivery)", 300),
-                Rate("pnc_hbnc_visit", "Prasav ke baad visit (HBNC)", 50),
-                Rate("hbyc_visit", "Bacche ki jaanch (HBYC)", 50),
-                Rate("eligible_couple_followup", "Parivaar niyojan (EC)", 0),
-            )
-        )
         fun v(p: Long, ago: Long, form: String, vararg kv: Pair<String, String>) =
             Visit(patientId = p, day = t - ago, createdAt = (t - ago) * 86_400_000L, status = "SAVED", form = form, values = mapOf(*kv))
         listOf(

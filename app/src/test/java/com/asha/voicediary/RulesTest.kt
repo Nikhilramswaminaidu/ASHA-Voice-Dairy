@@ -153,14 +153,29 @@ class RulesTest {
         assertTrue(due.getValue(8).contains("3 mahine"))           // HBYC 3 months
     }
 
-    @Test fun claimTotals() {
-        val rates = listOf(Rate("anc_visit", "ANC", 100), Rate("hbyc_visit", "HBYC", 50))
-        val visits = listOf(
-            Visit(day = t, status = "SAVED", form = "anc_visit"),
-            Visit(day = t, status = "SAVED", form = "hbyc_visit"),
-            Visit(day = t, status = "PENDING", form = "hbyc_visit"),   // unconfirmed: not paid
-            Visit(day = t - 60, status = "SAVED", form = "hbyc_visit"), // other month
-        )
-        assertEquals(150, Rules.claim(visits, rates, LocalDate.ofEpochDay(t)).sumOf { it.amount })
+    @Test fun claimFollowsNhmRules() {
+        val d = LocalDate.ofEpochDay(t).withDayOfMonth(15).toEpochDay()
+        fun v(p: Long, form: String, ago: Long = 0, place: String? = null, danger: List<String> = emptyList()) =
+            Visit(patientId = p, day = d - ago, status = "SAVED", form = form,
+                values = place?.let { mapOf("delivery_place" to it) } ?: emptyMap(), danger = danger)
+        val homeMother = Patient(6, "Anita", "x", "MOTHER", homeBirth = true)
+        val visits = (listOf(
+            v(1, "delivery_outcome", place = "phc"),                         // JSY 600
+            v(2, "delivery_outcome", place = "home"),                         // home birth: no JSY
+            v(3, "anc_visit"),                                                // normal ANC: covered by routine
+        ) + List(4) { v(5, "anc_visit", it.toLong(), danger = listOf("x")) }  // HRP: max 3 × 100
+          + List(6) { v(4, "pnc_hbnc_visit", it.toLong()) }                   // 6th visit: HBNC 250
+          + List(6) { v(6, "pnc_hbnc_visit", it.toLong()) }                   // home birth needs 7: 0
+          + List(6) { v(8, "hbyc_visit", it.toLong()) }                       // max 5 × 50
+          + Visit(patientId = 9, day = d, status = "PENDING", form = "hbyc_visit") // unconfirmed: not paid
+          + v(10, "hbyc_visit", 60))                                          // other month
+        val lines = Rules.claim(visits, Rules.defaultRates, listOf(homeMother), LocalDate.ofEpochDay(d))
+        val by = lines.associateBy { it.rate.type }
+        assertEquals(2000, by.getValue("routine").amount)
+        assertEquals(600, by.getValue("jsy").amount)
+        assertEquals(300, by.getValue("hrp_anc").amount)
+        assertEquals(250, by.getValue("hbnc").amount)
+        assertEquals(250, by.getValue("hbyc").amount)
+        assertTrue(Rules.claimText(lines, emptyList()).contains("Total: Rs 3400"))
     }
 }
