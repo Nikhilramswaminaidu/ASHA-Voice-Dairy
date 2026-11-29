@@ -19,6 +19,14 @@ class VoiceTest {
         @JvmStatic @BeforeClass fun load() = Forms.init(File("src/main/assets/asha-forms.json").readText())
     }
 
+    @Test fun registrationNameSaidOnceIsNotAskedAgain() {
+        val raw = """{"form_id":"pregnancy_registration","patient_name_heard":"काजल के घर","patient_ids":[],"values":[],"unclear_part":""}"""
+        val x = com.asha.voicediary.ai.Prompt.parse(raw, null, emptyMap())
+        assertEquals("काजल", x.values["woman_name"])
+        val kept = com.asha.voicediary.ai.Prompt.parse(raw, "pregnancy_registration", mapOf("woman_name" to "Kajal Devi"))
+        assertEquals("Kajal Devi", kept.values["woman_name"])
+    }
+
     @Test fun joinsRecognizerSessions() {
         assertEquals("BP 150 by 100", TranscriptJoiner.join("BP 150", "150 by 100"))
         assertEquals("Sunita ke ghar gayi wajan 55", TranscriptJoiner.join("  Sunita ke  ghar gayi ", " wajan 55 "))

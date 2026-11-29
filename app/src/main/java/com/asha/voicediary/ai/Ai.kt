@@ -3,6 +3,7 @@ package com.asha.voicediary.ai
 import com.asha.voicediary.BuildConfig
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.logic.Forms
+import com.asha.voicediary.logic.Rules
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -89,8 +90,10 @@ object Prompt {
         - Do not invent values. If she didn't say it, leave the field out.
 
         Other output:
-        - patient_name_heard: the name as she said it ("" if none). patient_ids: ids from the patient list that
-          could match phonetically (Sunita / Suneeta / Sunitha are the same). Empty for a new registration.
+        - patient_name_heard: ALWAYS the person's name if she says one anywhere in the speech, as she said it
+          ("" only if no name at all). For pregnancy_registration also put that woman's name in woman_name.
+          patient_ids: ids from the patient list that could match phonetically (Sunita / Suneeta / Sunitha are
+          the same); empty for a new registration.
         - unclear_part: if one part of the speech is garbled and matters, a 2-5 word Roman-Hindi description of it
           (e.g. "BP wala hissa"); else "".
         - If a CURRENT FORM is given, keep that form_id and return only fields the new speech gives or corrects.
@@ -143,10 +146,14 @@ object Prompt {
             val f = spec.field(e.optString("field"))?.takeIf { it.asked } ?: return@mapNotNull null
             Forms.clean(f, e.optString("value"))?.let { f.id to it }
         }.toMap()
+        val heardName = o.optString("patient_name_heard")
+        // A registration's name was said once already: never ask "naam?" again because the model put it only in heardName.
+        val nameFix = spec.field("woman_name")?.takeIf { (current + fresh)["woman_name"].isNullOrBlank() }
+            ?.let { f -> Forms.clean(f, Rules.nameOnly(heardName))?.let { mapOf(f.id to it) } }.orEmpty()
         return Extraction(
             form = spec.id,
-            values = current + fresh,
-            heardName = o.optString("patient_name_heard"),
+            values = current + fresh + nameFix,
+            heardName = heardName,
             candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.optLong(it) } } ?: emptyList(),
             unclear = o.optString("unclear_part"),
             raw = raw,

@@ -162,7 +162,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
 
         // Patient: a registration creates a new one; otherwise phonetic match in code, ask when two match.
-        val patient: Patient? = if (form.id == "pregnancy_registration") null else resolvePatient(x.heardName, x.candidateIds, form) ?: run {
+        val patient: Patient? = if (form.id == "pregnancy_registration") null else resolvePatient(x.heardName, x.candidateIds, form, heard.text) ?: run {
             say("Kis ke ghar gayi thi? Naam boliye.")
             resolvePatient(hearText(), emptyList(), form)
         }
@@ -210,14 +210,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Name → patient. Tries patients who fit the form, then the whole village, then the AI's guesses.
+     * Name → patient. Tries the AI's heard name, then her whole first sentence (so a name she already said is never
+     * asked again), each against patients who fit the form and then the whole village; then the AI's guesses.
      * A name that is in nobody's list is offered as a new patient (created only when the visit is saved).
      */
-    private suspend fun resolvePatient(heard: String, candidateIds: List<Long>, form: Form): Patient? {
+    private suspend fun resolvePatient(heard: String, candidateIds: List<Long>, form: Form, transcript: String = ""): Patient? {
         val pool = eligible(form)
-        var options = Rules.matchPatients(heard, pool)
-            .ifEmpty { Rules.matchPatients(heard, patients.value) }
-            .ifEmpty { pool.filter { it.id in candidateIds } }
+        var options = listOf(heard, transcript).filter { it.isNotBlank() }.firstNotNullOfOrNull { t ->
+            Rules.matchPatients(t, pool).ifEmpty { Rules.matchPatients(t, patients.value) }.ifEmpty { null }
+        } ?: patients.value.filter { it.id in candidateIds }
         if (options.size > 1) {
             say(options.take(3).joinToString(" ya ") { it.fullName } + "?")
             options = Rules.matchPatients(hearText(), options.take(3))
