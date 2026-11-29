@@ -153,6 +153,19 @@ class RulesTest {
         assertTrue(due.getValue(8).contains("3 mahine"))           // HBYC 3 months
     }
 
+    @Test fun dueListPutsRiskFirstThenOverdueAndShowsMoney() {
+        val visits = listOf(
+            Visit(patientId = 1, day = t - 30, status = "SAVED", form = "anc_visit", danger = listOf("anc_high_bp")), // before ANC 3 window
+            Visit(patientId = 2, day = t - 5, status = "SAVED", form = "anc_visit"),                                  // Sunita K: done
+        ) + List(5) { Visit(patientId = 4, day = t - 1 - it, status = "SAVED", form = "pnc_hbnc_visit") }        // next PNC is the 6th
+        val due = Rules.dueList(all, visits, t)
+        // Sunita D (danger) first; then by days waiting: Raju 4 (HBYC 3 m), then Pooja 0 and Meena (monthly, never waiting).
+        assertEquals(listOf(1L, 8L, 4L, 9L), due.map { it.patient.id })
+        assertEquals(listOf(100, 50, 250, 0), due.map { it.rupees }) // HRP ANC, HBYC, HBNC completion, EC (routine)
+        assertTrue(due.first().risk)
+        assertTrue(Rules.planSpeech(due).contains("jokhim wali"))
+    }
+
     @Test fun claimFollowsNhmRules() {
         val d = LocalDate.ofEpochDay(t).withDayOfMonth(15).toEpochDay()
         fun v(p: Long, form: String, ago: Long = 0, place: String? = null, danger: List<String> = emptyList()) =

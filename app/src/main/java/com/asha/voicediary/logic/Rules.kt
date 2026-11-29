@@ -207,7 +207,11 @@ object Rules {
     }
 
     // ---------- Daily plan: asha-forms.json `schedules` ----------
-    data class Due(val patient: Patient, val reason: String)
+    /**
+     * One visit due now. [waitingDays] = days since its window opened (high = overdue). [risk] = her last saved visit
+     * fired a danger rule. [rupees] = what doing this visit earns under [rates] (0 if it is covered by the routine amount).
+     */
+    data class Due(val patient: Patient, val reason: String, val waitingDays: Int = 0, val risk: Boolean = false, val rupees: Int = 0)
 
     private val ancStartWeek = listOf(0, 14, 28, 36)       // windows: ≤12, 14-26, 28-34, 36-term
     private val ancEndWeek = listOf(12, 26, 34, 42)
@@ -215,43 +219,59 @@ object Rules {
     private val pncFacility = listOf(3, 7, 14, 21, 28, 42)
     private val hbycMonths = listOf(3, 6, 9, 12, 15)
 
+    /** Visits due now, most urgent first: danger-sign patients, then the longest waiting. */
     fun dueList(patients: List<Patient>, visits: List<Visit>, today: Long = LocalDate.now().toEpochDay()): List<Due> {
-        val saved = visits.filter { it.status == "SAVED" }
+        val saved = visits.filter { it.status == "SAVED" }.sortedBy { it.day }
         fun doneSince(p: Patient, form: String, from: Long) = saved.any { it.patientId == p.id && it.form == form && it.day >= from }
+        fun count(p: Patient, form: String, ok: (Visit) -> Boolean = { true }) = saved.count { it.patientId == p.id && it.form == form && ok(it) }
+        fun rate(type: String) = rates.first { it.type == type }.rupees
         return patients.mapNotNull { p ->
-            val reason: String? = when (p.kind) {
+            val risk = saved.lastOrNull { it.patientId == p.id }?.danger?.isNotEmpty() == true
+            // reason, day the window opened, rupees this visit earns (same rules as [claim])
+            val due: Triple<String, Long, Int>? = when (p.kind) {
                 "PREG" -> p.lmpDay?.let { lmp ->
                     val w = ((today - lmp) / 7).toInt()
                     val n = ancStartWeek.indices.firstOrNull { w in ancStartWeek[it]..ancEndWeek[it] }
-                    n?.takeIf { !doneSince(p, "anc_visit", lmp + ancStartWeek[it] * 7L) }?.let { "Garbh jaanch ${it + 1} baaki ($w hafte)" }
+                    n?.let { lmp + ancStartWeek[it] * 7L }?.takeIf { !doneSince(p, "anc_visit", it) }?.let { from ->
+                        val pay = if (risk && count(p, "anc_visit") { it.danger.isNotEmpty() } < 3) rate("hrp_anc") else 0
+                        Triple("Garbh jaanch ${n + 1} baaki ($w hafte)", from, pay)
+                    }
                 }
                 "MOTHER" -> p.birthDay?.let { b ->
                     val age = (today - b).toInt()
                     val days = if (p.homeBirth) pncHome else pncFacility
                     val i = days.indexOfLast { it <= age }
                     val until = days.getOrNull(i + 1) ?: 49
-                    if (i >= 0 && age < until && !doneSince(p, "pnc_hbnc_visit", b + days[i])) "Prasav ke baad visit — din ${days[i]} (maa + baccha)" else null
+                    if (i >= 0 && age < until && !doneSince(p, "pnc_hbnc_visit", b + days[i])) {
+                        val pay = if (count(p, "pnc_hbnc_visit") == days.size - 1) rate("hbnc") else 0 // the visit that completes HBNC
+                        Triple("Prasav ke baad visit — din ${days[i]} (maa + baccha)", b + days[i], pay)
+                    } else null
                 }
                 "CHILD", "NEWBORN" -> p.birthDay?.let { b ->
                     val age = today - b
                     val i = hbycMonths.indexOfLast { (it * 30.4).toLong() <= age }
                     val from = if (i >= 0) b + (hbycMonths[i] * 30.4).toLong() else null
                     val until = hbycMonths.getOrNull(i + 1)?.let { b + (it * 30.4).toLong() } ?: (b + 548)
-                    if (from != null && today < until && !doneSince(p, "hbyc_visit", from)) "HBYC visit — ${hbycMonths[i]} mahine" else null
+                    if (from != null && today < until && !doneSince(p, "hbyc_visit", from))
+                        Triple("HBYC visit — ${hbycMonths[i]} mahine", from, if (count(p, "hbyc_visit") < 5) rate("hbyc") else 0)
+                    else null
                 }
                 "EC" -> {
                     val m = LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay()
-                    if (!doneSince(p, "eligible_couple_followup", m)) "Parivaar niyojan — is mahine ka visit" else null
+                    // Any day this month is on time: never "waiting", so it sorts after health check-ups.
+                    if (!doneSince(p, "eligible_couple_followup", m)) Triple("Parivaar niyojan — is mahine ka visit", today, 0) else null
                 }
                 else -> null
             }
-            reason?.let { Due(p, it) }
-        }
+            due?.let { (reason, from, pay) -> Due(p, reason, (today - from).toInt().coerceAtLeast(0), risk, pay) }
+        }.sortedWith(compareByDescending<Due> { it.risk }.thenByDescending { it.waitingDays })
     }
 
     fun planSpeech(due: List<Due>): String =
         if (due.isEmpty()) "Aaj koi visit baaki nahi hai."
-        else "Aaj ${due.size} visit baaki hain. " + due.mapIndexed { i, d -> "${i + 1}. ${d.patient.fullName}, ${d.reason}." }.joinToString(" ")
+        else "${due.size} visit baaki hain. " + due.mapIndexed { i, d ->
+            "${i + 1}. ${d.patient.fullName}${if (d.risk) ", jokhim wali" else ""}, ${d.reason}${if (d.rupees > 0) ", ${d.rupees} rupaye milenge" else ""}."
+        }.joinToString(" ")
 
     // ---------- Incentive claim ----------
     // ASHAs get no wage or flat per-visit fee: NHM pays per completed activity (NHM "ASHA Incentives" Annexure I,

@@ -27,6 +27,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Speak to fill (29 Nov): "🎤 बोलकर भरें" on the hand-fill form and next to "Edit this form" on every visit (opens the form with the mic on). AI fills only what she says on top of what is there; picks form + patient for a new form; nothing saved until she taps Save. Installed; not yet spoken on the phone.
 
+- Visits due (29 Nov): "आज के विज़िट" renamed "बाकी विज़िट". Sorted: danger-sign patients first, then days waiting since the window opened (family planning is monthly, never "waiting", so it sorts last). Each card shows ⚠️ high risk, ⏰ due N days (7+), 💰 ₹ it earns (same rules as the claim). Read-aloud says "jokhim wali" and the rupees.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).

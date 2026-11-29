@@ -322,7 +322,7 @@ fun Home(vm: AppVm, act: MainActivity) {
             Spacer(Modifier.height(10.dp))
         }
         // Today's plan is the daily driver: full width. The rest sit in a 2×2 grid.
-        BigButton("📋", "आज के विज़िट", "Aaj ke visit — today's plan", modifier = Modifier.fillMaxWidth(), badge = "${due.size}") { vm.go(Screen.Plan) }
+        BigButton("📋", "बाकी विज़िट", "Visits due — most urgent first", modifier = Modifier.fillMaxWidth(), badge = "${due.size}") { vm.go(Screen.Plan) }
         Spacer(Modifier.height(10.dp))
         BigButton("✍️", "हाथ से भरें", "Fill a form by hand", modifier = Modifier.fillMaxWidth()) { vm.go(Screen.EditForm()) }
         Spacer(Modifier.height(10.dp))
@@ -606,13 +606,23 @@ fun PlanScreen(vm: AppVm) {
     val patients by vm.patients.collectAsState()
     val visits by vm.visits.collectAsState()
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
-    Page(vm, "📋", "आज के विज़िट (${due.size})", "Today's due visits") {
+    Page(vm, "📋", "बाकी विज़िट (${due.size})", "Visits due · most urgent first") {
         BigButton("🔊", "सुनाओ", "Read aloud", bg = Brand, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.readPlan() }
         Spacer(Modifier.height(8.dp))
-        if (due.isEmpty()) Text("आज कोई विज़िट बाकी नहीं 🎉 / Nothing due today", fontSize = 20.sp)
+        if (due.isEmpty()) Text("कोई विज़िट बाकी नहीं 🎉 / Nothing due", fontSize = 20.sp)
         LazyColumn {
             items(due) { d ->
-                Card(onClick = { vm.go(Screen.History(d.patient.id)) }) { Label(kindIcon(d.patient.kind), d.patient.fullName, d.reason) }
+                Card(border = if (d.risk) Red else Color.Transparent, onClick = { vm.go(Screen.History(d.patient.id)) }) {
+                    Label(kindIcon(d.patient.kind), d.patient.fullName, d.reason)
+                    val pills = buildList {
+                        if (d.risk) add(Triple("⚠️ जोखिम / high risk", C.Danger, C.DangerSoft))
+                        if (d.waitingDays >= 7) add(Triple("⏰ ${d.waitingDays} दिन से बाकी / due ${d.waitingDays} days", C.Accent, C.AccentSoft))
+                        if (d.rupees > 0) add(Triple("💰 ₹${d.rupees} मिलेगा / earns", C.Money, C.MoneySoft))
+                    }
+                    if (pills.isNotEmpty()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        pills.forEach { (t, fg, bg) -> Pill(t, fg, bg) }
+                    }
+                }
             }
         }
     }
