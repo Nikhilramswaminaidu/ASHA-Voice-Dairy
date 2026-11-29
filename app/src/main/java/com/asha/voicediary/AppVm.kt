@@ -32,7 +32,8 @@ sealed interface Screen {
     data class History(val patientId: Long? = null, val form: String? = null) : Screen
     data class VisitDetail(val visitId: Long) : Screen
     /** Fill a form by hand: edit an existing visit, or a new one when [visitId] is null. */
-    data class EditForm(val visitId: Long? = null) : Screen
+    /** [listen] = open with the mic already on (the 🎤 next to "Edit this form"). */
+    data class EditForm(val visitId: Long? = null, val listen: Boolean = false) : Screen
     data object Plan : Screen
     data object Money : Screen
     data object Alerts : Screen
@@ -276,6 +277,37 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val ageMonths = p?.birthDay?.let { ((draft.day - it) / 30.4).toInt() }
         return draft.copy(patientId = p?.id, status = "SAVED", form = form.id, values = all,
             danger = Rules.danger(form.id, all, prevBabyWeight, ageMonths), flags = Forms.missing(form, all).map { it.id })
+    }
+
+    /** What speaking into an open form gave: the form (AI picks it if none was chosen), merged values, matched patient. */
+    data class Dictation(val formId: String, val values: Map<String, String>, val patientId: Long?)
+
+    /**
+     * Speak into the open form. The AI fills only what she says, on top of [current]; nothing is saved until she
+     * taps Save. A second tap while listening stops the recording. [onResult] runs on the main thread.
+     */
+    fun dictate(formId: String?, current: Map<String, String>, patientId: Long?, onResult: (Dictation) -> Unit) {
+        if (job?.isActive == true) {
+            if (stage.value == Stage.Listening) speech.stop()
+            return
+        }
+        job = viewModelScope.launch {
+            try {
+                vibrate(60)
+                val text = hearText()
+                if (text.isBlank()) return@launch say("Kuch sunai nahi diya. Mic dabaa kar phir boliye.")
+                if (!Ai.available() || !speech.online()) return@launch say("Internet nahi hai. Abhi haath se bhariye.")
+                val x = runCatching { Ai.update(formId, current, text, patients.value) }.getOrNull()
+                    ?: return@launch say("Jawab nahi mila. Phir se boliye.")
+                val form = Forms.form(x.form)
+                // Keep a patient she already picked; otherwise one clear phonetic match from what she said.
+                val pid = patientId ?: (if (form.id == "pregnancy_registration") null
+                    else listOf(x.heardName, text).firstNotNullOfOrNull { t -> Rules.matchPatients(t, eligible(form)).singleOrNull() }?.id)
+                onResult(Dictation(form.id, x.values, pid))
+                val changed = x.values.count { (k, v) -> current[k] != v }
+                say(if (changed == 0) "Koi nayi jaankari nahi mili. Phir se boliye." else "$changed jaankari bhar di. Dekh kar save dabaiye.")
+            } finally { stage.value = Stage.Idle }
+        }
     }
 
     /**

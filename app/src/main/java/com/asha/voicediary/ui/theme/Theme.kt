@@ -57,6 +57,7 @@ fun AshaTheme(
         darkColorScheme(
             primary = c.brand, onPrimary = c.onBrand, primaryContainer = c.brandTint, onPrimaryContainer = c.brandInk,
             secondary = c.marigold, onSecondary = c.onMarigold,
+            secondaryContainer = c.brandTint, onSecondaryContainer = c.brandInk, // selected chips: rose, not M3 lavender
             background = c.surface, onBackground = c.ink, surface = c.surface, onSurface = c.ink,
             surfaceVariant = c.surfaceSoft, onSurfaceVariant = c.inkMuted, outline = c.border,
             error = c.danger, onError = c.onBrand,
@@ -65,6 +66,7 @@ fun AshaTheme(
         lightColorScheme(
             primary = c.brand, onPrimary = c.onBrand, primaryContainer = c.brandTint, onPrimaryContainer = c.brandInk,
             secondary = c.marigold, onSecondary = c.onMarigold,
+            secondaryContainer = c.brandTint, onSecondaryContainer = c.brandInk, // selected chips: rose, not M3 lavender
             background = c.surface, onBackground = c.ink, surface = c.surface, onSurface = c.ink,
             surfaceVariant = c.surfaceSoft, onSurfaceVariant = c.inkMuted, outline = c.border,
             error = c.danger, onError = c.onBrand,

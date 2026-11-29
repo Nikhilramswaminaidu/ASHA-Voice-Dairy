@@ -456,7 +456,12 @@ fun VisitDetailScreen(vm: AppVm, s: Screen.VisitDetail) {
     Page(vm, Forms.icon(form.id), p?.fullName ?: v.values["woman_name"] ?: Forms.shortHi(form.id), "${form.title} · ${form.register}") {
         LazyColumn {
             item {
-                BigButton("✏️", "बदलें", "Edit this form", modifier = Modifier.fillMaxWidth()) { vm.go(Screen.EditForm(v.id)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("✏️", "बदलें", "Edit this form", modifier = Modifier.weight(1f)) { vm.go(Screen.EditForm(v.id)) }
+                    BigButton("🎤", "बोलकर भरें", "Speak to fill", bg = Brand, fg = Color.White, modifier = Modifier.weight(1f)) {
+                        vm.go(Screen.EditForm(v.id, listen = true))
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
             }
             items(v.danger.mapNotNull { Forms.rules[it] }) { r ->
@@ -501,8 +506,26 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
     val form = formId?.let(Forms::form)
     val patient = patients.firstOrNull { it.id == patientId }
     val needsPatient = form != null && form.id != "pregnancy_registration"
+    val stage by vm.stage.collectAsState()
+    val partial by vm.speech.partial.collectAsState()
+    // Speak to fill: AI values land in the form for her to check; Save is still her decision.
+    val speak = {
+        vm.dictate(formId, values.toMap(), patientId) { d ->
+            if (!locked) { formId = d.formId; if (patientId == null) patientId = d.patientId }
+            values.clear(); values.putAll(d.values)
+        }
+    }
+    LaunchedEffect(Unit) { if (s.listen) speak() }
 
     Page(vm, "✍️", if (old == null) "हाथ से भरें" else "फॉर्म बदलें", form?.let { "${it.title} · ${it.register}" } ?: "Fill a form by hand") {
+        val (micHi, micEn) = when (stage) {
+            Stage.Listening -> partial.ifBlank { "सुन रही हूँ…" } to "Listening — tap to stop"
+            Stage.Thinking -> "भर रही हूँ…" to "Filling the form"
+            Stage.Speaking -> "🔊" to "Speaking"
+            else -> "बोलकर भरें" to "Tap and say the details"
+        }
+        BigButton(if (stage == Stage.Listening) "⏹️" else "🎤", micHi, micEn, bg = if (stage == Stage.Listening) C.PrimaryDeep else Brand, fg = Color.White,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) { speak() }
         LazyColumn(Modifier.weight(1f)) {
             if (!locked) item {
                 Text("कौन सा फॉर्म? / Which form?", style = T.Caption, modifier = Modifier.padding(top = 4.dp))

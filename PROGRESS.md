@@ -25,6 +25,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Design system applied (29 Nov): `ui/theme/` Color, Type, Theme from `D:\.gradle` (tokens.json). Rose brand, marigold money, green saved, red danger only; Baloo 2 + Mukta fonts in `res/font` (Baloo 2 is one variable file). `C`/`T` in `ui/Theme.kt` now point at the tokens, so every screen follows. Rose gradient mic with white glyph; app icon and widget rose. Light theme only. Components.kt not copied: its pieces need material-icons-extended and duplicate existing screens.
 
+- Speak to fill (29 Nov): "🎤 बोलकर भरें" on the hand-fill form and next to "Edit this form" on every visit (opens the form with the mic on). AI fills only what she says on top of what is there; picks form + patient for a new form; nothing saved until she taps Save. Installed; not yet spoken on the phone.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).
