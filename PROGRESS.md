@@ -19,6 +19,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Hindi only (29 Nov): language switcher removed; speech in/out and Sarvam fixed to hi-IN (`Speech.LANGUAGE`).
 
+- Name said once (29 Nov): a name in the first sentence is never asked again. Registration copies the heard name into `woman_name`; other visits match the whole first sentence against the village before asking. Unit test passes; not yet spoken on the phone.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).
