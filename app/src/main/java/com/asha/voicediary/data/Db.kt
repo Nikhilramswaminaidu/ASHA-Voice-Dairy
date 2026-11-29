@@ -3,7 +3,6 @@ package com.asha.voicediary.data
 import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
-import com.asha.voicediary.logic.Rules
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -47,9 +46,6 @@ data class Visit(
     val flags: List<String> = emptyList(),
 )
 
-/** Editable incentive rate (rupees) per NHM activity; defaults in [Rules.defaultRates]. */
-@Entity
-data class Rate(@PrimaryKey val type: String, val label: String, val rupees: Int)
 
 class Converters {
     @TypeConverter fun fromList(l: List<String>) = l.joinToString("\u001F")
@@ -68,13 +64,9 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(v: Visit): Long
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePatient(p: Patient): Long
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePatients(p: List<Patient>)
-    @Query("SELECT * FROM Rate") fun rates(): Flow<List<Rate>>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRates(r: List<Rate>)
-    @Query("SELECT * FROM Rate") suspend fun ratesNow(): List<Rate>
-    @Query("DELETE FROM Rate") suspend fun clearRates()
 }
 
-@Database(entities = [Patient::class, Visit::class, Rate::class], version = 2, exportSchema = false)
+@Database(entities = [Patient::class, Visit::class], version = 3, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao
@@ -112,8 +104,6 @@ object DemoData {
     )
 
     suspend fun seedIfEmpty(dao: AppDao) {
-        // Official NHM activity rates; also replaces the old per-form demo rates on phones that already have data.
-        if (dao.ratesNow().none { it.type == "routine" }) { dao.clearRates(); dao.saveRates(Rules.defaultRates) }
         if (dao.patientsNow().isNotEmpty()) return
         val t = LocalDate.now().toEpochDay()
         dao.savePatients(patients(t))

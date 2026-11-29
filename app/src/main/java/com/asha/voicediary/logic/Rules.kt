@@ -1,7 +1,7 @@
 package com.asha.voicediary.logic
 
 import com.asha.voicediary.data.Patient
-import com.asha.voicediary.data.Rate
+
 import com.asha.voicediary.data.Visit
 import java.time.LocalDate
 
@@ -256,8 +256,10 @@ object Rules {
     // ---------- Incentive claim ----------
     // ASHAs get no wage or flat per-visit fee: NHM pays per completed activity (NHM "ASHA Incentives" Annexure I,
     // 2025-26). Each line follows one official rule and is computed from saved visits only, so a confirmed visit
-    // shows up in the claim at once. Rates stay editable because states top up or change them.
-    val defaultRates = listOf(
+    // shows up in the claim at once. Rates are fixed in code: the ASHA cannot change what she is paid, only the register
+    // (her confirmed visits) decides it. ponytail: national rates only; add a per-state table when a state tops up.
+    data class Rate(val type: String, val label: String, val rupees: Int)
+    val rates = listOf(
         Rate("routine", "Niyamit kaam (VHND, baithak, register, suchiyan)", 2000), // items 1-4: 200+150+150+5×300
         Rate("jsy", "JSY: garbh jaanch + sansthagat prasav (gaon)", 600),         // Rs 300 ANC + Rs 300 delivery, rural
         Rate("hrp_anc", "Jokhim garbh follow-up (HRP, max 3)", 100),              // E-PMSMA: Rs 100/visit, up to 3
@@ -268,7 +270,7 @@ object Rules {
     /** One claim line; [evidence] = the visits that earn it (sent to the ANM as proof). */
     data class ClaimLine(val rate: Rate, val count: Int, val evidence: List<Visit> = emptyList()) { val amount get() = rate.rupees * count }
 
-    fun claim(visits: List<Visit>, rates: List<Rate>, patients: List<Patient>, month: LocalDate = LocalDate.now()): List<ClaimLine> {
+    fun claim(visits: List<Visit>, patients: List<Patient>, month: LocalDate = LocalDate.now()): List<ClaimLine> {
         fun inMonth(v: Visit) = LocalDate.ofEpochDay(v.day).let { it.year == month.year && it.month == month.month }
         val saved = visits.filter { it.status == "SAVED" }.sortedWith(compareBy({ it.day }, { it.createdAt }))
         val byPatient = saved.groupBy { it.patientId }
@@ -285,6 +287,27 @@ object Rules {
             "hbyc" to capped("hbyc_visit", 5),
         )
         return rates.map { r -> if (r.type == "routine") ClaimLine(r, 1) else earned[r.type].orEmpty().let { ClaimLine(r, it.size, it) } }
+    }
+
+    /** Rupees earned by visits on [day] (the fixed monthly routine amount is not a day's work). */
+    fun earnedOn(lines: List<ClaimLine>, day: Long = LocalDate.now().toEpochDay()) =
+        lines.sumOf { l -> l.rate.rupees * l.evidence.count { it.day == day } }
+
+    /** Money still to come from work already started: "Pooja Sharma — HBNC 2/6 visit → ₹250". */
+    data class Upcoming(val name: String, val what: String, val done: Int, val need: Int, val rupees: Int)
+
+    fun upcoming(visits: List<Visit>, patients: List<Patient>): List<Upcoming> {
+        val saved = visits.filter { it.status == "SAVED" }
+        fun n(p: Patient, form: String) = saved.count { it.patientId == p.id && it.form == form }
+        val hbnc = rates.first { it.type == "hbnc" }.rupees
+        val hbyc = rates.first { it.type == "hbyc" }.rupees
+        return patients.mapNotNull { p ->
+            when (p.kind) {
+                "MOTHER" -> (if (p.homeBirth) 7 else 6).let { need -> n(p, "pnc_hbnc_visit").takeIf { it < need }?.let { Upcoming(p.fullName, "HBNC", it, need, hbnc) } }
+                "CHILD" -> n(p, "hbyc_visit").takeIf { it < 5 }?.let { Upcoming(p.fullName, "HBYC", it, 5, hbyc * (5 - it)) }
+                else -> null
+            }
+        }
     }
 
     fun moneySpeech(lines: List<ClaimLine>): String {

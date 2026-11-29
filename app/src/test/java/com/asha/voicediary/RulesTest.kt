@@ -1,7 +1,7 @@
 package com.asha.voicediary
 
 import com.asha.voicediary.data.Patient
-import com.asha.voicediary.data.Rate
+
 import com.asha.voicediary.data.Visit
 import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
@@ -169,7 +169,7 @@ class RulesTest {
           + List(6) { v(8, "hbyc_visit", it.toLong()) }                       // max 5 × 50
           + Visit(patientId = 9, day = d, status = "PENDING", form = "hbyc_visit") // unconfirmed: not paid
           + v(10, "hbyc_visit", 60))                                          // other month
-        val lines = Rules.claim(visits, Rules.defaultRates, listOf(homeMother), LocalDate.ofEpochDay(d))
+        val lines = Rules.claim(visits, listOf(homeMother), LocalDate.ofEpochDay(d))
         val by = lines.associateBy { it.rate.type }
         assertEquals(2000, by.getValue("routine").amount)
         assertEquals(600, by.getValue("jsy").amount)
@@ -177,5 +177,9 @@ class RulesTest {
         assertEquals(250, by.getValue("hbnc").amount)
         assertEquals(250, by.getValue("hbyc").amount)
         assertTrue(Rules.claimText(lines, emptyList()).contains("Total: Rs 3400"))
+        // Today (day d): JSY delivery + the 6th HBNC visit; the 4th HRP and 6th HBYC visits are past the cap.
+        assertEquals(850, Rules.earnedOn(lines, d))
+        // Home-birth mother has 6 of 7 HBNC visits: Rs 250 still to come.
+        assertEquals(listOf(Rules.Upcoming("Anita", "HBNC", 6, 7, 250)), Rules.upcoming(visits, listOf(homeMother)))
     }
 }

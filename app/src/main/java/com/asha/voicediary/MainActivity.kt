@@ -227,10 +227,9 @@ fun Home(vm: AppVm, act: MainActivity) {
     val caption by vm.caption.collectAsState()
     val visits by vm.visits.collectAsState()
     val patients by vm.patients.collectAsState()
-    val rates by vm.rates.collectAsState()
     val pending = visits.filter { it.status == "PENDING" }
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
-    val money = remember(visits, rates, patients) { Rules.claim(visits, rates, patients).sumOf { it.amount } }
+    val money = remember(visits, patients) { Rules.claim(visits, patients).sumOf { it.amount } }
     val alerts = visits.count { v -> v.status == "SAVED" && v.danger.any { Forms.rules[it]?.refer == true } && v.day >= LocalDate.now().toEpochDay() - 30 }
     val listening = stage == Stage.Listening
     // Ring follows the voice: critically damped spring, so it tracks without wobbling (apple-design §4).
@@ -582,50 +581,66 @@ fun PlanScreen(vm: AppVm) {
 @Composable
 fun MoneyScreen(vm: AppVm) {
     val visits by vm.visits.collectAsState()
-    val rates by vm.rates.collectAsState()
     val patients by vm.patients.collectAsState()
-    val verified by vm.verifiedMonth.collectAsState()
+    val sent by vm.sentMonth.collectAsState()
     val month = LocalDate.now()
     val monthKey = "${month.year}-${month.monthValue}"
-    val lines = remember(visits, rates, patients) { Rules.claim(visits, rates, patients) }
+    // Read-only: amounts come only from confirmed visits in the register and the fixed NHM rates.
+    val lines = remember(visits, patients) { Rules.claim(visits, patients) }
+    val today = remember(lines) { Rules.earnedOn(lines) }
+    val coming = remember(visits, patients) { Rules.upcoming(visits, patients) }
+    val names = remember(patients) { patients.associate { it.id to it.fullName } }
+    val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale("hi", "IN"))
     Page(vm, "💰", "मेरा पैसा — ${month.format(DateTimeFormatter.ofPattern("MMMM", Locale("hi", "IN")))}", "Monthly incentive claim") {
         LazyColumn {
             item {
-                BigButton("🔊", "सुनाओ", "Read aloud", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.readMoney() }
-                Text("NHM 2025-26 दरें · राज्य की दर अलग हो तो − / + दबाएँ · NHM rates; tap − / + for your state", fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp))
+                Card(border = Green) {
+                    Label("📅", "आज की कमाई: ₹$today", "Earned from today's visits", color = Green)
+                    Spacer(Modifier.height(10.dp))
+                    Label("🧾", "इस महीने का दावा: ₹${lines.sumOf { it.amount }}", "Claim this month", big = true)
+                }
+                BigButton("🔊", "सुनाओ", "Read aloud", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) { vm.readMoney() }
+                Text("रजिस्टर से अपने-आप · NHM 2025-26 दरें · Auto-calculated from your register at official NHM rates",
+                    fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 6.dp))
             }
-            items(lines) { l ->
+            items(lines.filter { it.amount > 0 }) { l ->
                 Card {
-                    Text(l.rate.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(l.rate.label, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (l.rate.type == "routine") "हर माह " else "${l.count} × ", fontSize = 20.sp)
-                        RateBtn("−") { vm.changeRate(l.rate, -10) }
-                        Text("₹${l.rate.rupees}", fontSize = 20.sp, modifier = Modifier.padding(horizontal = 8.dp))
-                        RateBtn("+") { vm.changeRate(l.rate, 10) }
+                        Text(if (l.rate.type == "routine") "हर माह / monthly" else "${l.count} × ₹${l.rate.rupees}", fontSize = 18.sp, color = C.InkSoft)
                         Spacer(Modifier.weight(1f))
                         Text("₹${l.amount}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Green)
+                    }
+                    l.evidence.forEach { v ->
+                        Text("✔ ${LocalDate.ofEpochDay(v.day).format(dayFmt)} · ${names[v.patientId] ?: "?"}", fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            if (coming.isNotEmpty()) item {
+                Spacer(Modifier.height(8.dp))
+                Label("⏳", "आगे मिलेगा", "Still to earn: finish these visits")
+            }
+            items(coming) { u ->
+                Card {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(u.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("${u.what}: ${u.done}/${u.need} visit", fontSize = 16.sp, color = C.InkSoft)
+                        }
+                        Text("₹${u.rupees}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = C.InkSoft)
                     }
                 }
             }
             item {
-                Card(border = Green) {
-                    Label("🧾", "कुल: ₹${lines.sumOf { it.amount }}", "Total claim this month", big = true)
-                }
                 Spacer(Modifier.height(8.dp))
                 BigButton("📤", "ANM को भेजें", "Send claim to ANM / facilitator", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.sendClaim() }
-                Spacer(Modifier.height(8.dp))
-                if (verified == monthKey)
-                    Label("✅", "ANM द्वारा सत्यापित", "Verified by ANM", color = Green)
-                else
-                    BigButton("✍️", "ANM सत्यापन करें", "ANM: tap to verify this claim", modifier = Modifier.fillMaxWidth()) { vm.verifyMonth(monthKey) }
+                if (sent == monthKey)
+                    Text("📤 भेजा गया · ANM सत्यापन बाकी / Sent, waiting for ANM verification", fontSize = 15.sp, color = Green, modifier = Modifier.padding(vertical = 8.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
-
-@Composable
-fun RateBtn(t: String, onClick: () -> Unit) =
-    Text(t, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.size(52.dp).clip(CircleShape).background(Cream).clickable(onClick = onClick).wrapContentSize())
 
 @Composable
 fun AlertsScreen(vm: AppVm) {

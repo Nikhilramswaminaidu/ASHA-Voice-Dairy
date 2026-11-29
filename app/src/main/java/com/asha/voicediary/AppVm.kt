@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import com.asha.voicediary.data.AppDb
 import com.asha.voicediary.data.DemoData
 import com.asha.voicediary.data.Patient
-import com.asha.voicediary.data.Rate
 import com.asha.voicediary.data.Visit
 import com.asha.voicediary.logic.DangerRule
 import com.asha.voicediary.logic.Form
@@ -55,12 +54,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     val patients = dao.patients().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val visits = dao.visits().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val rates = dao.rates().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val screen = MutableStateFlow<Screen>(Screen.Home)
     val stage = MutableStateFlow(Stage.Idle)
     val caption = MutableStateFlow("") // what the phone last said
-    val verifiedMonth = MutableStateFlow(prefs.getString("verified", "")!!)
+    /** Month ("2026-11") whose claim she last sent to the ANM. Verifying is the ANM's job, not hers. */
+    val sentMonth = MutableStateFlow(prefs.getString("sent", "")!!)
 
     private var job: Job? = null
     private var keyWarned = false
@@ -339,13 +338,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun readMoney() = viewModelScope.launch {
         screen.value = Screen.Money
-        say(Rules.moneySpeech(Rules.claim(visits.value, rates.value, patients.value)))
+        say(Rules.moneySpeech(Rules.claim(visits.value, patients.value)))
         stage.value = Stage.Idle
     }
 
     /** Sends this month's claim to the ANM / ASHA facilitator through the share sheet (WhatsApp, SMS, email). */
     fun sendClaim() {
-        val text = Rules.claimText(Rules.claim(visits.value, rates.value, patients.value), patients.value)
+        val text = Rules.claimText(Rules.claim(visits.value, patients.value), patients.value)
+        val month = LocalDate.now().let { "${it.year}-${it.monthValue}" }
+        prefs.edit().putString("sent", month).apply(); sentMonth.value = month
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
             .putExtra(android.content.Intent.EXTRA_SUBJECT, "ASHA incentive claim")
             .putExtra(android.content.Intent.EXTRA_TEXT, text)
@@ -354,15 +355,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun sayOnce(text: String) = viewModelScope.launch { speech.say(text) }
-
-    // ---------- Settings / edits (no typing: +/- buttons) ----------
-    fun changeRate(r: Rate, delta: Int) = viewModelScope.launch {
-        dao.saveRates(listOf(r.copy(rupees = (r.rupees + delta).coerceAtLeast(0))))
-    }
-
-    fun verifyMonth(month: String) {
-        prefs.edit().putString("verified", month).apply(); verifiedMonth.value = month
-    }
 
     fun go(s: Screen) { screen.value = s }
 
