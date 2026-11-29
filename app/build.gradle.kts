@@ -31,8 +31,11 @@ android {
     }
 
     buildTypes {
+        // The build to submit: no debug panel (BuildConfig.DEBUG = false). Signed with the local debug key so it
+        // installs with adb. ponytail: replace with a real upload keystore before publishing on Play Store.
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -595,7 +595,7 @@ fun MoneyScreen(vm: AppVm) {
         LazyColumn {
             item {
                 Card(border = Green) {
-                    Label("📅", "आज की कमाई: ₹$today", "Earned from today's visits", color = Green)
+                    Label("☀️", "आज की कमाई: ₹$today", "Earned from today's visits", color = Green)
                     Spacer(Modifier.height(10.dp))
                     Label("🧾", "इस महीने का दावा: ₹${lines.sumOf { it.amount }}", "Claim this month", big = true)
                 }

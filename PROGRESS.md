@@ -35,5 +35,6 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 - `ARCHITECTURE.md` does not exist.
 
 ## Setup reminders
+- **Submission build (no debug panel):** `.\gradlew.bat assembleRelease` then `adb install -r appuild\outputspkeleasepp-release.apk`. Signed with the local debug key (fine for the hackathon; use a real keystore for Play Store). `assembleDebug` keeps the debug panel for development.
 - Keys in `local.properties` (git-ignored): `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, optional `ANTHROPIC_API_KEY`, `SARVAM_API_KEY`.
 - Phone: wireless adb (`adb mdns services`, then `adb connect <ip:port>`), `ADB_LIBUSB=1`, install with `adb install -r`.
