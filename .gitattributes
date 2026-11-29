@@ -1,0 +1,5 @@
+web/** text=auto eol=lf
+web/public/fonts/** binary
+Dockerfile text eol=lf
+web/Dockerfile text eol=lf
+docker-compose.yml text eol=lf

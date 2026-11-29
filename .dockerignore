@@ -1,0 +1,4 @@
+*
+!web/
+!app/src/main/assets/asha-forms.json
+web/node_modules

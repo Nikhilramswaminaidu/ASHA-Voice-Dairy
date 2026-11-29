@@ -1,0 +1,52 @@
+{
+  "about": "Demo sentences with expected values. Used by `npm test` in web/ (fallback parser + danger rules) and by the web demo buttons. Same sentences as the Android debug runner (EXECUTION-PLAN.md 1.4).",
+  "cases": [
+    {
+      "id": "a", "demo": true, "title": "ANC visit", "title_hi": "गर्भ जाँच",
+      "text": "Sunita Devi ke ghar gayi thi, wajan 58 kilo, BP 120 by 80, HB 11.5 aaya, iron ki 30 goliyan di, bachcha theek se hil raha hai, koi taklif nahi.",
+      "form": "anc_visit", "patient": "Sunita Devi",
+      "expect": { "weight_kg": "58", "bp_systolic": "120", "bp_diastolic": "80", "hb_gm": "11.5", "ifa_tablets": "30", "foetal_movement": "normal", "symptoms": "none" },
+      "ask": null, "rules": [], "quiet": true
+    },
+    {
+      "id": "b", "demo": true, "title": "ANC visit, weight missing", "title_hi": "वज़न छूटा",
+      "text": "Haan toh aaj subah na, woh Sunita Devi didi ke yahan gayi thi, unka BP check kiya, ek sau tees by pachasi tha, aur baaki sab theek hai.",
+      "form": "anc_visit", "patient": "Sunita Devi",
+      "expect": { "bp_systolic": "130", "bp_diastolic": "85" },
+      "ask": "weight_kg", "rules": [], "quiet": true
+    },
+    {
+      "id": "c", "demo": true, "title": "Danger signs", "title_hi": "खतरे के लक्षण",
+      "text": "Sunita ke ghar gayi, BP 160 by 110, bahut tez sar dard hai aur dhundhla dikh raha hai, wajan 60 kilo.",
+      "form": "anc_visit", "patient": "Sunita Devi",
+      "expect": { "bp_systolic": "160", "bp_diastolic": "110", "symptoms": "severe_headache,blurred_vision", "weight_kg": "60" },
+      "ask": null, "rules": ["anc_high_bp", "anc_preeclampsia"]
+    },
+    {
+      "id": "pnc", "title": "After-delivery visit",
+      "text": "Pooja ke ghar gayi, maa din mein 3 pad badalti hai, bukhar nahi hai. Bachche ka wajan 3 kilo, temperature 98.4, din mein 9 baar doodh peeta hai, doodh kam nahi kiya, pasli nahi dhasti.",
+      "form": "pnc_hbnc_visit", "patient": "Pooja Sharma",
+      "expect": { "pads_per_day": "3", "baby_weight_kg": "3", "baby_temp_f": "98.4", "feeding": "9", "feeding_stopped": "no", "chest_indrawing": "no" },
+      "rules": [], "quiet": true
+    },
+    {
+      "id": "hbyc", "title": "Young child visit",
+      "text": "Raju ka 6 mahine wala visit kiya, wajan 7 kilo, MCP card mein green mein hai, abhi bhi maa ka doodh peeta hai, din mein 2 baar khana khata hai, saare teeke lag gaye, ORS ka packet diya.",
+      "form": "hbyc_visit", "patient": "Raju",
+      "expect": { "weight_kg": "7", "growth_zone": "green", "breastfeeding": "yes", "immunisation_up_to_date": "yes", "ors_given": "yes" },
+      "rules": [], "quiet": true
+    },
+    {
+      "id": "devanagari", "title": "Chrome hi-IN output (Devanagari)",
+      "text": "सुनीता देवी के घर गई, बीपी 150 बाय 100, वज़न 55 किलो, हाथ पैर में सूजन है",
+      "form": "anc_visit", "patient": "Sunita Devi",
+      "expect": { "bp_systolic": "150", "bp_diastolic": "100", "weight_kg": "55", "symptoms": "swelling_hands_face" },
+      "rules": ["anc_high_bp", "anc_preeclampsia"]
+    },
+    {
+      "id": "answer", "title": "Answer to the weight question", "text": "58 kilo", "form": "anc_visit",
+      "context": { "form": "anc_visit", "asking": "weight_kg", "current": { "bp_systolic": "130", "bp_diastolic": "85" } },
+      "expect": { "weight_kg": "58", "bp_systolic": "130" }, "rules": []
+    }
+  ]
+}

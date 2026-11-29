@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b0166a">
+  <title>ASHA Voice Diary</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <div id="banner" class="banner" hidden>⚠️ <b>Demo Mode: AI key not set. Using the built-in parser.</b></div>
+
+  <!-- Home -->
+  <section id="home" class="screen">
+    <header class="hello">
+      <h1>नमस्ते दीदी 🙏</h1>
+      <p class="sub">Namaste, ASHA didi · रामपुर (demo village)</p>
+    </header>
+
+    <div class="card talk">
+      <p id="say" class="say">🎤 बटन दबाकर विज़िट के बारे में बोलिए।</p>
+      <p class="sub" id="sayEn">Tap the mic and describe the visit in Hindi.</p>
+      <p id="live" class="live" hidden></p>
+      <div id="choices" class="choices" hidden></div>
+      <div id="confirm" class="row" hidden>
+        <button class="btn yes" id="yes">✅ हाँ, सेव करें<small>Yes, save</small></button>
+        <button class="btn no" id="no">✏️ नहीं, बदलें<small>No, change</small></button>
+      </div>
+    </div>
+
+    <button id="mic" class="mic" aria-label="बोलें / Speak"><span id="micIcon">🎤</span></button>
+    <p class="micLabel"><span id="micText">बोलें</span><small id="micSub">Tap to speak</small></p>
+
+    <form id="typeForm" class="type">
+      <input id="typed" autocomplete="off" placeholder="या यहाँ लिखें… / or type here">
+      <button class="btn small" aria-label="Send">➤</button>
+    </form>
+
+    <div class="demos">
+      <p class="label">🧪 डेमो वाक्य आज़माएँ <small>Try a demo sentence</small></p>
+      <div id="demoButtons" class="demoRow"></div>
+    </div>
+
+    <nav class="tiles">
+      <button class="tile" data-go="plan"><span class="ti">📋</span><b>बाकी विज़िट</b><small>Visits due</small><em id="nDue"></em></button>
+      <button class="tile money" data-go="money"><span class="ti">💰</span><b>पैसा</b><small>Incentive claim</small><em id="nMoney"></em></button>
+      <button class="tile danger" data-go="alerts"><span class="ti">🚨</span><b>अलर्ट</b><small>Danger signs</small><em id="nAlerts"></em></button>
+      <button class="tile" data-go="register"><span class="ti">📒</span><b>रजिस्टर</b><small>Saved visits</small><em id="nVisits"></em></button>
+    </nav>
+
+    <button id="reset" class="link">🔄 डेमो गाँव रीसेट करें <small>Reset demo village</small></button>
+  </section>
+
+  <!-- List screens -->
+  <section id="list" class="screen" hidden>
+    <button class="back" data-go="home">← वापस <small>Back</small></button>
+    <h2 id="listTitle"></h2>
+    <p class="sub" id="listSub"></p>
+    <div id="listBody"></div>
+  </section>
+</main>
+
+<!-- Danger alert: full screen -->
+<div id="alert" class="alert" hidden role="alertdialog" aria-labelledby="alertTitle">
+  <div class="alertBox">
+    <p class="big">🚨</p>
+    <h2 id="alertTitle">खतरे का संकेत</h2>
+    <p class="sub light">Danger sign: refer today. This app never diagnoses.</p>
+    <div id="alertMsgs"></div>
+    <a class="btn call" href="tel:108">📞 108 बुलाएँ <small>Call ambulance</small></a>
+    <a class="btn anm" href="tel:">👩‍⚕️ ANM दीदी को फ़ोन <small>Call your ANM</small></a>
+    <button class="btn ghost" id="alertOk">ठीक है <small>OK</small></button>
+  </div>
+</div>
+</body>
+</html>
