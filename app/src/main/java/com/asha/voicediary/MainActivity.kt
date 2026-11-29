@@ -35,7 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +51,7 @@ import com.asha.voicediary.data.Visit
 import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
 import androidx.compose.foundation.horizontalScroll
-import com.asha.voicediary.ui.AshaTheme
+import com.asha.voicediary.ui.theme.AshaTheme
 import com.asha.voicediary.ui.C
 import com.asha.voicediary.ui.T
 import com.asha.voicediary.ui.pressable
@@ -55,8 +59,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Old names kept as aliases so screens not yet redesigned pick up the new palette.
-private val Green = C.Primary
+// Short aliases for the design-system tokens (see ui/Theme.kt for what each colour means).
+private val Brand = C.Primary
 private val Saffron = C.Accent
 private val Cream = C.Paper
 private val Ink = C.Ink
@@ -96,7 +100,7 @@ class MainActivity : ComponentActivity() {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
             isAppearanceLightStatusBars = true; isAppearanceLightNavigationBars = true
         }
-        setContent { AshaTheme { AppUi(vm, this) } }
+        setContent { AshaTheme(darkTheme = false) { AppUi(vm, this) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -152,7 +156,7 @@ fun BigButton(icon: String, hi: String, en: String, bg: Color = C.Surface, fg: C
     ) {
         Label(icon, hi, en, color = fg, tint = when { onColor -> Color.White.copy(alpha = 0.18f); fg == Red -> C.DangerSoft; else -> C.PrimarySoft })
         if (badge != null) Text(
-            badge, Modifier.align(Alignment.TopEnd).clip(CircleShape).background(C.Accent).padding(horizontal = 10.dp, vertical = 3.dp),
+            badge, Modifier.align(Alignment.TopEnd).clip(CircleShape).background(C.Primary).padding(horizontal = 10.dp, vertical = 3.dp),
             style = T.Number.copy(fontSize = 15.sp, lineHeight = 20.sp), color = Color.White,
         )
     }
@@ -235,7 +239,10 @@ fun Home(vm: AppVm, act: MainActivity) {
     // Ring follows the voice: critically damped spring, so it tracks without wobbling (apple-design §4).
     val ring by animateFloatAsState(if (listening) 1f + level * 0.3f else 1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium), label = "ring")
     val ringAlpha by animateFloatAsState(if (listening) 0.28f else 0.12f, tween(200, easing = Motion.EaseOut), label = "ringAlpha")
-    val micColor by animateColorAsState(if (listening) C.Accent else C.Primary, tween(200, easing = Motion.EaseOut), label = "mic")
+    // Rose disc from the design system; deepens while listening, turns green for "saved".
+    val micColor by animateColorAsState(
+        when (stage) { Stage.Listening -> C.PrimaryDeep; Stage.Saved -> C.Success; else -> C.Primary }, tween(200, easing = Motion.EaseOut), label = "mic",
+    )
 
     Column(
         Modifier.fillMaxSize().background(Cream).systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -256,17 +263,27 @@ fun Home(vm: AppVm, act: MainActivity) {
             // Thinking: a fast spinner around the mic. Spinning fast makes the wait feel shorter.
             if (stage == Stage.Thinking) CircularProgressIndicator(Modifier.size(206.dp), color = C.Primary, strokeWidth = 4.dp, trackColor = Color.Transparent)
             Box(
-                Modifier.size(188.dp).pressable { act.mic() }.clip(CircleShape).background(micColor).semantics { contentDescription = "Mic" },
+                Modifier.size(188.dp).pressable { act.mic() }
+                    .shadow(14.dp, CircleShape, spotColor = C.PrimaryDeep)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(if (stage == Stage.Saved) micColor else C.PrimaryGlow, micColor, if (stage == Stage.Saved) micColor else C.PrimaryDeep)))
+                    .semantics { contentDescription = "Mic" },
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
-                    when (stage) { Stage.Listening -> "⏹️"; Stage.Saved -> "✅"; Stage.Thinking -> "💭"; else -> "🎤" },
+                    stage,
                     transitionSpec = {
                         (fadeIn(tween(180, easing = Motion.EaseOut)) + scaleIn(tween(180, easing = Motion.EaseOut), initialScale = 0.9f)) togetherWith
                             fadeOut(tween(120, easing = Motion.EaseOut))
                     },
                     label = "micIcon",
-                ) { Text(it, fontSize = 80.sp) }
+                ) { st ->
+                    when (st) {
+                        Stage.Listening -> Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) // stop
+                        Stage.Saved -> Text("✓", fontSize = 84.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        else -> Image(painterResource(R.drawable.ic_mic_glyph), null, Modifier.size(84.dp))
+                    }
+                }
             }
         }
 
@@ -310,7 +327,7 @@ fun Home(vm: AppVm, act: MainActivity) {
         BigButton("✍️", "हाथ से भरें", "Fill a form by hand", modifier = Modifier.fillMaxWidth()) { vm.go(Screen.EditForm()) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("💰", "मेरा पैसा", "Incentives", "₹$money", C.Primary, Modifier.weight(1f)) { vm.go(Screen.Money) }
+            Tile("💰", "मेरा पैसा", "Incentives", "₹$money", C.Money, Modifier.weight(1f), tint = C.MoneySoft) { vm.go(Screen.Money) }
             Tile("⚠️", "अलर्ट", "Danger signs", if (alerts > 0) "$alerts" else null, C.Danger, Modifier.weight(1f), tint = C.DangerSoft) { vm.go(Screen.Alerts) }
         }
         Spacer(Modifier.height(10.dp))
@@ -511,7 +528,7 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
                 }
             }
         }
-        if (form != null) BigButton("💾", "सेव करें", "Save", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        if (form != null) BigButton("💾", "सेव करें", "Save", bg = C.Success, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             if (needsPatient && patientId == null) vm.sayOnce("Pehle mahila ya bachche ka naam chuniye.")
             else vm.saveManual(old, form.id, patientId, values.toMap())
         }
@@ -567,7 +584,7 @@ fun PlanScreen(vm: AppVm) {
     val visits by vm.visits.collectAsState()
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
     Page(vm, "📋", "आज के विज़िट (${due.size})", "Today's due visits") {
-        BigButton("🔊", "सुनाओ", "Read aloud", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.readPlan() }
+        BigButton("🔊", "सुनाओ", "Read aloud", bg = Brand, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.readPlan() }
         Spacer(Modifier.height(8.dp))
         if (due.isEmpty()) Text("आज कोई विज़िट बाकी नहीं 🎉 / Nothing due today", fontSize = 20.sp)
         LazyColumn {
@@ -594,12 +611,12 @@ fun MoneyScreen(vm: AppVm) {
     Page(vm, "💰", "मेरा पैसा — ${month.format(DateTimeFormatter.ofPattern("MMMM", Locale("hi", "IN")))}", "Monthly incentive claim") {
         LazyColumn {
             item {
-                Card(border = Green) {
-                    Label("☀️", "आज की कमाई: ₹$today", "Earned from today's visits", color = Green)
+                Card(border = C.Money) {
+                    Label("☀️", "आज की कमाई: ₹$today", "Earned from today's visits", color = C.Money, tint = C.MoneySoft)
                     Spacer(Modifier.height(10.dp))
                     Label("🧾", "इस महीने का दावा: ₹${lines.sumOf { it.amount }}", "Claim this month", big = true)
                 }
-                BigButton("🔊", "सुनाओ", "Read aloud", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) { vm.readMoney() }
+                BigButton("🔊", "सुनाओ", "Read aloud", bg = Brand, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) { vm.readMoney() }
                 Text("रजिस्टर से अपने-आप · NHM 2025-26 दरें · Auto-calculated from your register at official NHM rates",
                     fontSize = 13.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 6.dp))
             }
@@ -609,7 +626,7 @@ fun MoneyScreen(vm: AppVm) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (l.rate.type == "routine") "हर माह / monthly" else "${l.count} × ₹${l.rate.rupees}", fontSize = 18.sp, color = C.InkSoft)
                         Spacer(Modifier.weight(1f))
-                        Text("₹${l.amount}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Green)
+                        Text("₹${l.amount}", style = T.Number.copy(fontSize = 24.sp), color = C.Money)
                     }
                     l.evidence.forEach { v ->
                         Text("✔ ${LocalDate.ofEpochDay(v.day).format(dayFmt)} · ${names[v.patientId] ?: "?"}", fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
@@ -633,9 +650,9 @@ fun MoneyScreen(vm: AppVm) {
             }
             item {
                 Spacer(Modifier.height(8.dp))
-                BigButton("📤", "ANM को भेजें", "Send claim to ANM / facilitator", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.sendClaim() }
+                BigButton("📤", "ANM को भेजें", "Send claim to ANM / facilitator", bg = Brand, fg = Color.White, modifier = Modifier.fillMaxWidth()) { vm.sendClaim() }
                 if (sent == monthKey)
-                    Text("📤 भेजा गया · ANM सत्यापन बाकी / Sent, waiting for ANM verification", fontSize = 15.sp, color = Green, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("📤 भेजा गया · ANM सत्यापन बाकी / Sent, waiting for ANM verification", style = T.Caption, color = C.Success, modifier = Modifier.padding(vertical = 8.dp))
                 Spacer(Modifier.height(24.dp))
             }
         }

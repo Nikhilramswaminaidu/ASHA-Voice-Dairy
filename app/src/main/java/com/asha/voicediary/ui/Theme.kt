@@ -6,9 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,34 +16,49 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.asha.voicediary.ui.theme.AshaTypography
+import com.asha.voicediary.ui.theme.LightAshaColors
 
-/** Colours. Warm paper, deep ink, one calm primary, one accent for "needs you", one danger. See DESIGN.md. */
+/**
+ * Short names for the design-system tokens (ui/theme/Color.kt, tokens.json). Each colour means one thing:
+ * rose (Primary) = the app and its actions, green (Success) = saved, red (Danger) = danger only,
+ * marigold (Money) = money, and its tint (AccentSoft) = missing / pending.
+ * ponytail: light theme only, because these are static; read Asha.colors in composables if dark mode is needed.
+ */
 object C {
-    val Paper = Color(0xFFF7F3EC)
-    val Surface = Color(0xFFFFFFFF)
-    val Ink = Color(0xFF1E1A15)
-    val InkSoft = Color(0xFF6B6259)
-    val Line = Color(0x1A1E1A15)
-    val Primary = Color(0xFF0E6B4E)
-    val PrimarySoft = Color(0xFFE2F0E9)
-    val Accent = Color(0xFFC75D12)
-    val AccentSoft = Color(0xFFFBEADB)
-    val Danger = Color(0xFFB42318)
-    val DangerSoft = Color(0xFFFDE8E6)
+    private val t = LightAshaColors
+    val Paper = t.surfaceSoft
+    val Surface = t.surface
+    val Ink = t.ink
+    val InkSoft = t.inkMuted
+    val Line = t.border
+    val Primary = t.brand
+    val PrimaryDeep = t.brandDeep
+    val PrimaryGlow = t.brandGlow
+    val PrimarySoft = t.brandTint
+    val Accent = t.marigoldInk
+    val AccentSoft = t.marigoldTint
+    val Money = t.marigoldInk
+    val MoneySoft = t.marigoldTint
+    val Success = t.success
+    val SuccessSoft = t.successTint
+    val Danger = t.danger
+    val DangerSoft = t.dangerTint
 }
 
 /**
- * Type scale. Weight + size + leading as a set (apple-design §15).
- * No negative letter-spacing anywhere: it breaks Devanagari conjuncts and matras.
- * Line heights are generous because Hindi has tall ascenders and descenders.
+ * Type scale on the design-system fonts: Baloo 2 for headings and figures, Mukta for reading text.
+ * Sizes stay a step above the token sheet for a bright doorstep. No negative letter-spacing anywhere:
+ * it breaks Devanagari conjuncts and matras.
  */
 object T {
-    val Hero = TextStyle(fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = C.Ink)
-    val Title = TextStyle(fontSize = 21.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = C.Ink)
-    val Body = TextStyle(fontSize = 18.sp, lineHeight = 27.sp, color = C.Ink)
-    val Caption = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.2.sp, fontWeight = FontWeight.Medium, color = C.InkSoft)
+    private val a = AshaTypography
+    val Hero = a.title.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, color = C.Ink)
+    val Title = a.heading.copy(fontSize = 21.sp, lineHeight = 28.sp, color = C.Ink)
+    val Body = a.bodyLarge.copy(fontWeight = FontWeight.Normal, color = C.Ink)
+    val Caption = a.subtitle.copy(fontSize = 13.sp, lineHeight = 18.sp, color = C.InkSoft)
     /** Tabular figures so ₹ amounts and counts don't jiggle when they change. */
-    val Number = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", color = C.Ink)
+    val Number = a.heading.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", color = C.Ink)
 }
 
 /** Motion tokens from emil-design-eng. Never ease-in; UI stays under 300 ms except sheets. */
@@ -66,14 +78,3 @@ fun Modifier.pressable(role: Role = Role.Button, onClick: () -> Unit): Modifier 
     graphicsLayer { scaleX = s; scaleY = s }
         .clickable(interactionSource = source, indication = null, role = role, onClick = onClick)
 }
-
-@Composable
-fun AshaTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = lightColorScheme(
-        primary = C.Primary, onPrimary = Color.White, primaryContainer = C.PrimarySoft,
-        secondary = C.Accent, secondaryContainer = C.AccentSoft,
-        background = C.Paper, surface = C.Surface, onBackground = C.Ink, onSurface = C.Ink,
-        surfaceVariant = C.Paper, outline = C.Line, error = C.Danger,
-    ),
-    content = content,
-)

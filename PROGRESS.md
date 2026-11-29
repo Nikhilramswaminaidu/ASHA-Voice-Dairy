@@ -23,6 +23,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Incentive claim (29 Nov): follows the official NHM 2025-26 rate list (Annexure I), not flat per-visit fees. Routine Rs 2000/month; JSY Rs 600 per institutional delivery (rural); HRP ANC Rs 100/visit max 3; HBNC Rs 250 on the 6th visit (7th for home birth); HBYC Rs 50/visit max 5. "ANM ko bhejein" sends the claim with each earning visit as proof via the share sheet. Pay is read-only (no rate editing, no self-verify): fixed rates in `Rules.rates`; the screen shows today's earnings, the month claim with each earning visit, and "aage milega" (HBNC/HBYC still to finish). Rate table dropped (DB v3, demo data reseeded). Installed on the phone 29 Nov.
 
+- Design system applied (29 Nov): `ui/theme/` Color, Type, Theme from `D:\.gradle` (tokens.json). Rose brand, marigold money, green saved, red danger only; Baloo 2 + Mukta fonts in `res/font` (Baloo 2 is one variable file). `C`/`T` in `ui/Theme.kt` now point at the tokens, so every screen follows. Rose gradient mic with white glyph; app icon and widget rose. Light theme only. Components.kt not copied: its pieces need material-icons-extended and duplicate existing screens.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).
@@ -35,6 +37,7 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 - `ARCHITECTURE.md` does not exist.
 
 ## Setup reminders
-- **Submission build (no debug panel):** `.\gradlew.bat assembleRelease` then `adb install -r appuild\outputspkeleasepp-release.apk`. Signed with the local debug key (fine for the hackathon; use a real keystore for Play Store). `assembleDebug` keeps the debug panel for development.
+- **Submission build (no debug panel):** `.\gradlew.bat assembleRelease` then `adb install -r appuild\outputspk
+eleasepp-release.apk`. Signed with the local debug key (fine for the hackathon; use a real keystore for Play Store). `assembleDebug` keeps the debug panel for development.
 - Keys in `local.properties` (git-ignored): `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, optional `ANTHROPIC_API_KEY`, `SARVAM_API_KEY`.
 - Phone: wireless adb (`adb mdns services`, then `adb connect <ip:port>`), `ADB_LIBUSB=1`, install with `adb install -r`.
