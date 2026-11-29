@@ -160,7 +160,7 @@ fun BigButton(icon: String, hi: String, en: String, bg: Color = C.Surface, fg: C
 
 @Composable
 fun Page(vm: AppVm, icon: String, hi: String, en: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Cream).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Cream).systemBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(52.dp).pressable { vm.go(Screen.Home) }.clip(CircleShape).background(C.Surface).border(1.dp, C.Line, CircleShape),
@@ -211,6 +211,7 @@ fun AppUi(vm: AppVm, act: MainActivity) {
         Screen.Patients -> PatientsScreen(vm)
         is Screen.History -> HistoryScreen(vm, s)
         is Screen.VisitDetail -> VisitDetailScreen(vm, s)
+        is Screen.EditForm -> EditFormScreen(vm, s)
         Screen.Plan -> PlanScreen(vm)
         Screen.Money -> MoneyScreen(vm)
         Screen.Alerts -> AlertsScreen(vm)
@@ -227,7 +228,6 @@ fun Home(vm: AppVm, act: MainActivity) {
     val visits by vm.visits.collectAsState()
     val patients by vm.patients.collectAsState()
     val rates by vm.rates.collectAsState()
-    val lang by vm.language.collectAsState()
     val pending = visits.filter { it.status == "PENDING" }
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
     val money = remember(visits, rates) { Rules.claim(visits, rates).sumOf { it.amount } }
@@ -249,12 +249,6 @@ fun Home(vm: AppVm, act: MainActivity) {
                 Spacer(Modifier.height(4.dp))
                 Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("hi", "IN"))), style = T.Body, color = C.InkSoft)
             }
-            Text(
-                "🌐 " + AppVm.LANGS.first { it.first == lang }.second,
-                Modifier.pressable { vm.cycleLanguage() }.clip(CircleShape).background(C.Surface).border(1.dp, C.Line, CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                style = T.Body,
-            )
         }
 
         Spacer(Modifier.height(20.dp))
@@ -313,6 +307,8 @@ fun Home(vm: AppVm, act: MainActivity) {
         }
         // Today's plan is the daily driver: full width. The rest sit in a 2×2 grid.
         BigButton("📋", "आज के विज़िट", "Aaj ke visit — today's plan", modifier = Modifier.fillMaxWidth(), badge = "${due.size}") { vm.go(Screen.Plan) }
+        Spacer(Modifier.height(10.dp))
+        BigButton("✍️", "हाथ से भरें", "Fill a form by hand", modifier = Modifier.fillMaxWidth()) { vm.go(Screen.EditForm()) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile("💰", "मेरा पैसा", "Incentives", "₹$money", C.Primary, Modifier.weight(1f)) { vm.go(Screen.Money) }
@@ -443,6 +439,10 @@ fun VisitDetailScreen(vm: AppVm, s: Screen.VisitDetail) {
     val form = Forms.form(v.form.ifBlank { "anc_visit" })
     Page(vm, Forms.icon(form.id), p?.fullName ?: v.values["woman_name"] ?: Forms.shortHi(form.id), "${form.title} · ${form.register}") {
         LazyColumn {
+            item {
+                BigButton("✏️", "बदलें", "Edit this form", modifier = Modifier.fillMaxWidth()) { vm.go(Screen.EditForm(v.id)) }
+                Spacer(Modifier.height(6.dp))
+            }
             items(v.danger.mapNotNull { Forms.rules[it] }) { r ->
                 Card(border = if (r.refer) Red else Saffron) {
                     Text((if (r.refer) "⚠️ " else "💬 ") + r.sayHi, style = T.Body, color = if (r.refer) C.Danger else C.Ink)
@@ -465,6 +465,100 @@ fun VisitDetailScreen(vm: AppVm, s: Screen.VisitDetail) {
                 Text("“${v.transcript}”", style = T.Body, color = C.InkSoft, modifier = Modifier.padding(bottom = 24.dp))
             }
         }
+    }
+}
+
+/**
+ * The register form filled by hand. New or pending visit: pick the form and the patient first.
+ * Values are kept raw while editing and cleaned with [Forms.clean] on save (same check as AI output).
+ */
+@Composable
+fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
+    val visits by vm.visits.collectAsState()
+    val patients by vm.patients.collectAsState()
+    val old = s.visitId?.let { id -> visits.firstOrNull { it.id == id } }
+    if (s.visitId != null && old == null) return
+    val locked = old?.status == "SAVED" // a saved visit keeps its form and patient
+    var formId by remember { mutableStateOf(old?.form?.ifBlank { null }) }
+    var patientId by remember { mutableStateOf(old?.patientId) }
+    val values = remember { mutableStateMapOf<String, String>().apply { old?.values?.let(::putAll) } }
+    val form = formId?.let(Forms::form)
+    val patient = patients.firstOrNull { it.id == patientId }
+    val needsPatient = form != null && form.id != "pregnancy_registration"
+
+    Page(vm, "✍️", if (old == null) "हाथ से भरें" else "फॉर्म बदलें", form?.let { "${it.title} · ${it.register}" } ?: "Fill a form by hand") {
+        LazyColumn(Modifier.weight(1f)) {
+            if (!locked) item {
+                Text("कौन सा फॉर्म? / Which form?", style = T.Caption, modifier = Modifier.padding(top = 4.dp))
+                Chips(Forms.all.map { it.id }, setOfNotNull(formId), { "${Forms.icon(it)} ${Forms.shortHi(it)}" }) {
+                    if (it != formId) { formId = it; values.clear(); patientId = null }
+                }
+                if (form != null && needsPatient) {
+                    Text("किसका? / Which patient?", style = T.Caption, modifier = Modifier.padding(top = 10.dp))
+                    Chips(vm.eligible(form).map { it.id }, setOfNotNull(patientId), { id -> patients.first { it.id == id }.let { "${kindIcon(it.kind)} ${it.fullName}" } }) {
+                        patientId = it
+                    }
+                }
+                if (form != null) HorizontalDivider(color = C.Line, modifier = Modifier.padding(top = 10.dp))
+            }
+            if (form != null) {
+                val all = values + Forms.computed(form.id, values, patient, old?.day ?: LocalDate.now().toEpochDay())
+                items(form.fields.filter { it.asked && Forms.askWhenOk(it, all) }, key = { it.id }) { f ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text((if (f.required) "❓ " else "") + f.label, style = T.Caption)
+                        FieldInput(f, values[f.id]) { if (it.isNullOrBlank()) values.remove(f.id) else values[f.id] = it }
+                    }
+                    HorizontalDivider(color = C.Line)
+                }
+            }
+        }
+        if (form != null) BigButton("💾", "सेव करें", "Save", bg = Green, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            if (needsPatient && patientId == null) vm.sayOnce("Pehle mahila ya bachche ka naam chuniye.")
+            else vm.saveManual(old, form.id, patientId, values.toMap())
+        }
+    }
+}
+
+/** Big tap targets for picking one (or several) options. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <K> Chips(options: List<K>, selected: Set<K>, label: (K) -> String, onTap: (K) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o -> FilterChip(o in selected, { onTap(o) }, { Text(label(o), style = T.Body) }, Modifier.heightIn(min = 48.dp)) }
+    }
+
+/** One field's input, by type: chips for yes/no and choices, date picker for dates, keyboard otherwise. */
+@Composable
+fun FieldInput(f: com.asha.voicediary.logic.Field, value: String?, onChange: (String?) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun nice(o: String) = o.replace('_', ' ')
+    when (f.type) {
+        "boolean" -> Chips(listOf("yes", "no"), setOfNotNull(value), { if (it == "yes") "✅ हाँ / yes" else "❌ नहीं / no" }) {
+            onChange(if (it == value) null else it)
+        }
+        "choice" -> Chips(f.options, setOfNotNull(value), ::nice) { onChange(if (it == value) null else it) }
+        "multi_choice" -> {
+            val sel = value?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+            Chips(f.options, sel, ::nice) { o ->
+                val next = when { o in sel -> sel - o; o == "none" -> setOf("none"); else -> sel - "none" + o }
+                onChange(f.options.filter { it in next }.joinToString(","))
+            }
+        }
+        "date" -> {
+            val d = value?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+            OutlinedButton({
+                android.app.DatePickerDialog(ctx, { _, y, m, day -> onChange(LocalDate.of(y, m + 1, day).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+            }, Modifier.heightIn(min = 52.dp)) { Text("📅 " + (value ?: "तारीख चुनें / pick date"), style = T.Body) }
+        }
+        else -> OutlinedTextField(
+            value ?: "", { onChange(it) }, Modifier.fillMaxWidth(), textStyle = T.Body, singleLine = true,
+            suffix = f.unit?.let { { Text(it) } },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = when (f.type) {
+                "number" -> androidx.compose.ui.text.input.KeyboardType.Decimal
+                "phone" -> androidx.compose.ui.text.input.KeyboardType.Phone
+                else -> androidx.compose.ui.text.input.KeyboardType.Text
+            }),
+        )
     }
 }
 

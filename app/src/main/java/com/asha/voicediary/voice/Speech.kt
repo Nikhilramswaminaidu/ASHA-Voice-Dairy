@@ -40,7 +40,7 @@ data class Heard(val text: String, val audioPath: String? = null, val engine: St
 class Speech(private val ctx: Context) {
     val partial = MutableStateFlow("")   // live transcript / status shown under the mic
     val level = MutableStateFlow(0f)     // 0..1 mic loudness, for the pulsing ring
-    var language = "hi-IN"
+    private val language = LANGUAGE
     @Volatile private var stopRequested = false
     private var recognizer: SpeechRecognizer? = null
     /** elapsedRealtime when the last listen stopped (tap, silence or limit). For the debug timings. */
@@ -263,6 +263,9 @@ class Speech(private val ctx: Context) {
     }
 
     companion object {
+        /** MVP: Hindi only (speech in, speech out, Sarvam). */
+        const val LANGUAGE = "hi-IN"
+
         /** Sarvam speech-to-text (saaras:v4). translit mode gives Roman-script Hinglish. Blocking: call off the main thread. */
         fun sarvam(wav: File, language: String, keyterms: List<String>): String {
             val boundary = "----asha${System.nanoTime()}"

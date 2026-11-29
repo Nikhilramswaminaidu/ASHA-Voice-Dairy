@@ -93,7 +93,16 @@ object Rules {
 
     // ---------- Phonetic name matching ----------
     private val stop = setOf("ka", "ki", "ke", "ji", "ghar", "gayi", "thi", "beta", "beti", "baccha", "bachcha", "parivaar", "ya", "the", "mein", "maa")
-    private val stopKeys by lazy { (stop + setOf("gaee", "gayee", "maan", "yahaan", "bachche")).map(::phoneticKey).toSet() }
+    private val stopKeys by lazy {
+        (stop + setOf("gaee", "gayee", "maan", "yahaan", "bachche", "aaj", "main", "maine", "mila", "mili", "milne", "se", "hai",
+            "tha", "naam", "shrimati", "mrs", "didi", "bhabhi", "aunty", "unka", "unki", "uska", "uski")).map(::phoneticKey).toSet()
+    }
+
+    /** The name part of what she said: "काजल के घर गई थी" → "काजल". Fillers, honorifics and numbers dropped. */
+    fun nameOnly(heard: String): String = heard.split(Regex("\\s+"))
+        .map { it.trim(',', '.', '?', '!', '।') }
+        .filter { w -> w.any { it.isLetter() } && w.lowercase() !in stop && phoneticKey(w).let { it.length > 1 && it !in stopKeys } }
+        .take(2).joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
     // Google returns Hindi in Devanagari ("सुनीता देवी"); names are stored in Roman. Rough phonetic transliteration
     // is enough because matching is fuzzy. ponytail: no schwa deletion; add it if long names stop matching.
@@ -174,6 +183,19 @@ object Rules {
 
     fun isNo(t: String) = noWords.any { it in norm(t) }
     fun isYes(t: String) = !isNo(t) && yesWords.any { it in norm(t) }
+
+    // ---------- Skipping a question ----------
+    enum class Skip { ONE, ALL }
+    private val skipAll = listOf("sab chhod", "sab chod", "baaki chhod", "baki chhod", " bas ", "save kar", "सब छोड", "बाकी छोड", "बाक़ी छोड", " बस ", "सेव कर")
+    private val skipOne = listOf("silent", "साइलेंट", "skip","chhod", "chod", "pata nahi", "nahi pata", "nahin pata", "maloom nahi", "malum nahi", "next", "aage", "baad me",
+        "छोड", "स्किप", "पता नहीं", "नहीं पता", "मालूम नहीं", "आगे", "बाद में", "नेक्स्ट")
+
+    /** "छोड़ो" / "pata nahi" → skip this question; "sab chhodo" / "bas" → skip the rest. Checked before the AI sees it. */
+    fun skip(t: String): Skip? {
+        // NFD splits precomposed nukta letters (ड़ = ड + ़); dropping the nukta lets "छोड़ो" match "छोड".
+        val n = norm(java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace("़", ""))
+        return when { skipAll.any { it in n } -> Skip.ALL; skipOne.any { it in n } -> Skip.ONE; else -> null }
+    }
 
     enum class Command { PLAN, MONEY }
 

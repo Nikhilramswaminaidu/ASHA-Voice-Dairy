@@ -94,7 +94,7 @@ object Workers {
 class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val dao = AppDb.get(applicationContext).dao()
-        val lang = applicationContext.getSharedPreferences("asha", Context.MODE_PRIVATE).getString("lang", "hi-IN")!!
+        val lang = com.asha.voicediary.voice.Speech.LANGUAGE
         val pending = dao.pending()
         pending.forEach { v ->
             val t = Workers.transcribeIfNeeded(v, lang)

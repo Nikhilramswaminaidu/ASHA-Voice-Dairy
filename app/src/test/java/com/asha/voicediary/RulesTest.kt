@@ -106,6 +106,27 @@ class RulesTest {
         assertEquals(listOf(sunitaD, sunitaK), Rules.matchPatients("सुनीता", all))
         assertEquals(listOf(raju), Rules.matchPatients("राजू", all))
         assertEquals(listOf(pooja), Rules.matchPatients("पूजा के घर गई", all))
+        // Names not in the village: keep only the name, so it can be offered as a new patient.
+        assertTrue(Rules.matchPatients("काजल", all).isEmpty())
+        assertEquals("काजल", Rules.nameOnly("आज मैं काजल से मिली"))
+        assertEquals("Kajal", Rules.nameOnly("kajal ke ghar gayi thi"))
+        assertEquals("रॉबर्ट", Rules.nameOnly("श्रीमती रॉबर्ट जी"))
+        assertEquals("", Rules.nameOnly("ghar gayi thi"))
+    }
+
+    @Test fun skipWords() {
+        assertEquals(Rules.Skip.ONE, Rules.skip("छोड़ो"))       // छोड़ो, precomposed ड़
+        assertEquals(Rules.Skip.ONE, Rules.skip("छोड़ दो")) // छोड़ दो, ड + nukta
+        assertEquals(Rules.Skip.ONE, Rules.skip("silent"))
+        assertEquals(Rules.Skip.ONE, Rules.skip("साइलेंट"))
+        assertEquals(Rules.Skip.ONE, Rules.skip("pata nahi"))
+        assertEquals(Rules.Skip.ONE, Rules.skip("पता नहीं"))
+        assertEquals(Rules.Skip.ALL, Rules.skip("sab chhodo"))
+        assertEquals(Rules.Skip.ALL, Rules.skip("बस"))
+        assertEquals(Rules.Skip.ALL, Rules.skip("सब छोड़ दो, save karo"))
+        assertNull(Rules.skip("nahi")) // a real "no" answer, not a skip
+        assertNull(Rules.skip("120 by 80"))
+        assertNull(Rules.skip("नहीं, सूजन नहीं है"))
     }
 
     @Test fun yesNoAndCommands() {

@@ -11,6 +11,14 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
   - Debug panel + "Run test sentences" on the home screen: 9/9 (+2b) pass, median 1.5 s.
 - Fixed: Hindi-script "हाँ, सही है" not recognised; wrong "Internet nahi hai" message; Devanagari names.
 
+- Manual form editing (29 Nov): "✍️ हाथ से भरें" on Home (new form) and "✏️ बदलें" on every visit (edit). Same validation, computed fields and danger rules as voice. Tested on the phone: new ANC with BP 150/100 → danger alert; edit to 120/80 → alert cleared. Keyboard no longer covers fields (imePadding).
+
+- Names (29 Nov): a name not in the village list (e.g. "Kajal") is offered as a new patient ("list mein nahi hai, nayi jod doon?"), created only when the visit is saved. Name search falls back to the whole village when the form's patient type doesn't match. Unit tests pass; not yet spoken on the phone.
+
+- Questions (29 Nov): after the one-go extraction it asks each required missing field once, directly (no hint, no retry). Silence (5 s), a mic tap, "silent" or "chhodo" skips to the next; "sab chhodo / bas / save karo" skips the rest. Read-back says "N jaankari baaki hai". Unit tests pass; not yet spoken on the phone.
+
+- Hindi only (29 Nov): language switcher removed; speech in/out and Sarvam fixed to hi-IN (`Speech.LANGUAGE`).
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).

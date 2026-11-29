@@ -32,6 +32,8 @@ sealed interface Screen {
     data object Patients : Screen
     data class History(val patientId: Long? = null, val form: String? = null) : Screen
     data class VisitDetail(val visitId: Long) : Screen
+    /** Fill a form by hand: edit an existing visit, or a new one when [visitId] is null. */
+    data class EditForm(val visitId: Long? = null) : Screen
     data object Plan : Screen
     data object Money : Screen
     data object Alerts : Screen
@@ -58,7 +60,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val screen = MutableStateFlow<Screen>(Screen.Home)
     val stage = MutableStateFlow(Stage.Idle)
     val caption = MutableStateFlow("") // what the phone last said
-    val language = MutableStateFlow(prefs.getString("lang", "hi-IN")!!).also { speech.language = it.value }
     val verifiedMonth = MutableStateFlow(prefs.getString("verified", "")!!)
 
     private var job: Job? = null
@@ -121,7 +122,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private suspend fun runVisit(queued: Visit?) {
         vibrate(60)
         debug.value = DebugInfo()
-        var heard = if (queued != null) Heard(Workers.transcribeIfNeeded(queued, language.value), queued.audioPath) else hear()
+        var heard = if (queued != null) Heard(Workers.transcribeIfNeeded(queued, Speech.LANGUAGE), queued.audioPath) else hear()
         if (heard.problem == "offline_no_hindi") {
             say("Internet nahi hai, aur phone mein offline Hindi nahi hai. Internet se judiye, phir mic dabaiye.")
             return
@@ -157,26 +158,33 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         // Ask to repeat only the garbled part.
         if (x.unclear.isNotBlank()) {
             say("${x.unclear} saaf nahi suna. Sirf woh phir se boliye.")
-            hearText().takeIf { it.isNotBlank() }?.let { apply("Dobara bola (${x.unclear}): $it") }
+            hearText().takeIf { it.isNotBlank() && Rules.skip(it) == null }?.let { apply("Dobara bola (${x.unclear}): $it") }
         }
 
         // Patient: a registration creates a new one; otherwise phonetic match in code, ask when two match.
-        val patient: Patient? = if (form.id == "pregnancy_registration") null else resolvePatient(x, form) ?: run {
+        val patient: Patient? = if (form.id == "pregnancy_registration") null else resolvePatient(x.heardName, x.candidateIds, form) ?: run {
             say("Kis ke ghar gayi thi? Naam boliye.")
-            Rules.matchPatients(hearText(), eligible(form)).singleOrNull()
+            resolvePatient(hearText(), emptyList(), form)
         }
         if (form.id != "pregnancy_registration" && patient == null) {
             return queue(draft, "Naam samajh nahi aaya. Yeh visit baad mein confirm karne ke liye rakh li hai.")
         }
 
-        // Ask the register's spoken question for every required field she didn't say (ask-when rules apply).
+        // Everything she said at once is already filled. Ask each required field still missing, once, directly
+        // (ask-when rules apply). An answer may fill several fields. Silence, a mic tap, or "silent"/"chhodo" skips to
+        // the next question; "sab chhodo"/"bas" skips the rest.
         val asked = mutableSetOf<String>()
-        while (asked.size < 15) {
+        while (true) {
             val all = x.values + Forms.computed(form.id, x.values, patient, draft.day)
             val f = Forms.missing(form, all).firstOrNull { it.id !in asked } ?: break
             asked += f.id
             say(f.askHi)
-            hearText().takeIf { it.isNotBlank() }?.let { apply("Sawal (${f.id}): ${f.askHi}\nJawab: $it") }
+            val ans = hearText()
+            when (Rules.skip(ans)) {
+                Rules.Skip.ALL -> break
+                Rules.Skip.ONE -> {}
+                null -> if (ans.isNotBlank()) apply("Sawal (${f.id}): ${f.askHi}\nJawab: $ans")
+            }
         }
 
         // Read back, confirm by voice. A correction changes only that field.
@@ -184,7 +192,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         repeat(4) {
             if (debug.value.toReadbackSec == null && spokeAt > 0)
                 debug.value = debug.value.copy(toReadbackSec = (android.os.SystemClock.elapsedRealtime() - spokeAt) / 1000.0)
-            say(Forms.summary(form, x.values, name) + ". Sahi hai?")
+            val left = Forms.missing(form, x.values + Forms.computed(form.id, x.values, patient, draft.day)).size
+            say(Forms.summary(form, x.values, name) + (if (left > 0) ". $left jaankari baaki hai" else "") + ". Sahi hai?")
             val ans = hearText()
             if (Rules.isYes(ans)) return save(form, x.values, patient, draft)
             if (ans.isBlank()) return@repeat
@@ -195,19 +204,35 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     /** Patients this form can be about (e.g. PNC → mothers); everyone if none fit. */
-    private fun eligible(form: Form): List<Patient> {
+    fun eligible(form: Form): List<Patient> {
         val kinds = Forms.kindsFor(form.id)
         return patients.value.filter { kinds.isEmpty() || it.kind in kinds }.ifEmpty { patients.value }
     }
 
-    private suspend fun resolvePatient(x: Extraction, form: Form): Patient? {
+    /**
+     * Name → patient. Tries patients who fit the form, then the whole village, then the AI's guesses.
+     * A name that is in nobody's list is offered as a new patient (created only when the visit is saved).
+     */
+    private suspend fun resolvePatient(heard: String, candidateIds: List<Long>, form: Form): Patient? {
         val pool = eligible(form)
-        var options = Rules.matchPatients(x.heardName, pool).ifEmpty { pool.filter { it.id in x.candidateIds } }
+        var options = Rules.matchPatients(heard, pool)
+            .ifEmpty { Rules.matchPatients(heard, patients.value) }
+            .ifEmpty { pool.filter { it.id in candidateIds } }
         if (options.size > 1) {
             say(options.take(3).joinToString(" ya ") { it.fullName } + "?")
             options = Rules.matchPatients(hearText(), options.take(3))
         }
+        if (options.isEmpty()) return offerNew(Rules.nameOnly(heard), form)
         return options.singleOrNull()
+    }
+
+    /** "Kajal list mein nahi hai. Nayi jod doon?" Yes → a draft patient (id 0) that [save] adds to the village. */
+    private suspend fun offerNew(name: String, form: Form): Patient? {
+        if (name.isBlank()) return null
+        val kind = Forms.kindsFor(form.id).firstOrNull() ?: "PREG"
+        say("$name aapki list mein nahi hai. Nayi jod doon? Haan ya nahi boliye.")
+        if (!Rules.isYes(hearText())) return null
+        return Patient(name = name, family = "Naya parivaar", kind = kind)
     }
 
     private suspend fun save(form: Form, values: Map<String, String>, p0: Patient?, draft: Visit) {
@@ -218,14 +243,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val lmp = values["lmp_date"]?.let { LocalDate.parse(it).toEpochDay() }
             p = Patient(name = name, family = family, kind = "PREG", lmpDay = lmp).let { it.copy(id = dao.savePatient(it)) }
         }
-        val all = values + Forms.computed(form.id, values, p, draft.day)
-        val prevBabyWeight = visits.value
-            .filter { it.status == "SAVED" && it.patientId == p?.id && it.form == "pnc_hbnc_visit" && it.id != draft.id }
-            .maxByOrNull { it.day }?.values?.num("baby_weight_kg")
-        val ageMonths = p?.birthDay?.let { ((draft.day - it) / 30.4).toInt() }
-        val danger = Rules.danger(form.id, all, prevBabyWeight, ageMonths)
-        dao.save(draft.copy(patientId = p?.id, status = "SAVED", form = form.id, values = all, danger = danger,
-            flags = Forms.missing(form, all).map { it.id }))
+        if (p != null && p.id == 0L) p = p.copy(id = dao.savePatient(p)) // new patient offered during the visit
+        val saved = filled(form, values, p, draft)
+        dao.save(saved)
+        val danger = saved.danger
 
         if (form.id == "delivery_outcome" && p != null) { // PW-3: she becomes a mother, the baby joins the list
             val d = values["delivery_date"]?.let { LocalDate.parse(it).toEpochDay() } ?: draft.day
@@ -244,6 +265,41 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         speech.say("Save ho gaya.")
         fired.forEach { say(it.sayHi) } // advice and next steps (e.g. anaemia, positive pregnancy test)
         delay(1200)
+    }
+
+    /** The saved visit: values + computed fields, danger rules (fixed Kotlin rules) and missing-field flags. */
+    private fun filled(form: Form, values: Map<String, String>, p: Patient?, draft: Visit): Visit {
+        val all = values + Forms.computed(form.id, values, p, draft.day)
+        val prevBabyWeight = visits.value
+            .filter { it.status == "SAVED" && it.patientId == p?.id && it.form == "pnc_hbnc_visit" && it.id != draft.id }
+            .maxByOrNull { it.day }?.values?.num("baby_weight_kg")
+        val ageMonths = p?.birthDay?.let { ((draft.day - it) / 30.4).toInt() }
+        return draft.copy(patientId = p?.id, status = "SAVED", form = form.id, values = all,
+            danger = Rules.danger(form.id, all, prevBabyWeight, ageMonths), flags = Forms.missing(form, all).map { it.id })
+    }
+
+    /**
+     * Save a form filled by hand. New or pending visits go through [save] (creates the woman on PW-1,
+     * the baby on PW-3, shows danger alerts). Editing an already-saved visit only rewrites its values.
+     */
+    fun saveManual(old: Visit?, formId: String, patientId: Long?, raw: Map<String, String>) {
+        if (job?.isActive == true) return
+        val form = Forms.form(formId)
+        val values = raw.mapNotNull { (k, v) -> form.field(k)?.let { f -> Forms.clean(f, v)?.let { k to it } } }.toMap()
+        val p = patients.value.firstOrNull { it.id == patientId }
+        job = viewModelScope.launch {
+            try {
+                if (old != null && old.status == "SAVED") {
+                    val v = filled(form, values, p, old)
+                    dao.save(v)
+                    v.danger.mapNotNull { Forms.rules[it] }.filter { it.refer }
+                        .let { if (it.isNotEmpty()) showDanger(p?.fullName ?: "", it) else screen.value = Screen.VisitDetail(old.id) }
+                } else {
+                    screen.value = Screen.Home
+                    save(form, values, p, old ?: Visit())
+                }
+            } finally { stage.value = Stage.Idle }
+        }
     }
 
     private suspend fun showDanger(name: String, rules: List<DangerRule>) {
@@ -297,13 +353,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("verified", month).apply(); verifiedMonth.value = month
     }
 
-    fun cycleLanguage() {
-        val i = LANGS.indexOfFirst { it.first == language.value }
-        val next = LANGS[(i + 1) % LANGS.size].first
-        prefs.edit().putString("lang", next).apply()
-        language.value = next; speech.language = next
-    }
-
     fun go(s: Screen) { screen.value = s }
 
     private fun vibrate(ms: Long) = vibrator()?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
@@ -311,11 +360,4 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private fun vibrator() = getApplication<Application>().getSystemService(Vibrator::class.java)
 
     override fun onCleared() { speech.shutdown() }
-
-    companion object {
-        val LANGS = listOf(
-            "hi-IN" to "हिंदी", "mr-IN" to "मराठी", "bn-IN" to "বাংলা", "gu-IN" to "ગુજરાતી",
-            "pa-IN" to "ਪੰਜਾਬੀ", "ta-IN" to "தமிழ்", "te-IN" to "తెలుగు", "kn-IN" to "ಕನ್ನಡ", "od-IN" to "ଓଡ଼ିଆ",
-        )
-    }
 }
