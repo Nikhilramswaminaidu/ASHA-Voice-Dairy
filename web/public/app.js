@@ -190,7 +190,7 @@ function commit({ form, values, patient: p, day, old = null, transcript = '' }) 
   const ageMonths = p?.birthDay != null ? Math.floor((day - p.birthDay) / 30.4) : null;
   const fired = danger(form, v, prev ? Number(prev.values.baby_weight_kg) : null, ageMonths);
   const visit = { id: old?.id ?? Date.now(), patientId: p?.id ?? null, day, createdAt: old?.createdAt ?? Date.now(), form, values: v,
-    danger: fired, flags: F.missing(form, v).map(f => f.id), transcript };
+    danger: fired, flags: F.missing(form, v).map(f => f.id), transcript: F.redactHiv(transcript) };
   db.visits = [...db.visits.filter(x => x.id !== visit.id), visit];
 
   if (!old && form === 'delivery_outcome' && p) { // PW-3: she becomes a mother, the baby joins the list
@@ -240,7 +240,12 @@ function listen(onFinal, show, onState) {
     heard = fin; show(fin, interim);
     if (onFinal === handle && s.stage === 'confirm' && F.isYes(fin)) rec.stop(); // "haan" ends listening at once
   };
-  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') show('', 'Mic permission denied: type instead'); };
+  rec.onerror = e => {
+    const why = { 'not-allowed': 'Mic is blocked', 'service-not-allowed': 'Mic is blocked', 'audio-capture': 'No microphone found', network: 'Voice needs internet' }[e.error];
+    if (!why) return;
+    show('', why + ': type instead');
+    if (onFinal === handle) { $('micSub').textContent = why + ': type below'; $('typed').focus(); }
+  };
   rec.onend = () => { rec = null; onState(false); if (heard.trim()) onFinal(heard); };
   rec.start(); onState(true); buzz(60);
   return true;
@@ -250,12 +255,15 @@ $('mic').onclick = () => {
     $('mic').classList.toggle('on', on);
     $('micIcon').textContent = on ? '⏹️' : '🎤';
     $('micText').textContent = on ? 'सुन रही हूँ…' : 'बोलें';
-    $('micSub').textContent = on ? 'Listening… tap to stop' : 'Tap to speak · Chrome / Edge';
+    if (on) $('micSub').textContent = 'Listening… tap to stop';
+    else if ($('micSub').textContent.startsWith('Listening')) $('micSub').textContent = 'Tap to speak · Chrome / Edge'; // keeps a mic error showing
   });
   if (!ok) { $('micText').textContent = 'नीचे लिखें'; $('micSub').textContent = 'Voice needs Chrome or Edge: type below'; $('typed').focus(); }
 };
 
 $('typeForm').onsubmit = e => { e.preventDefault(); const v = $('typed').value; $('typed').value = ''; handle(v); };
+// Demo buttons: a fresh visit with a fixed sentence, through the same loop as the mic.
+document.querySelectorAll('[data-demo]').forEach(b => { b.onclick = () => { if (rec) return; s = fresh(); showConfirm(false); showChoices([]); handle(b.dataset.demo); }; });
 $('yes').onclick = () => { log('हाँ', 'her'); save(); };
 $('no').onclick = () => handle('nahi');
 $('reset').onclick = () => { if (confirm('डेमो गाँव रीसेट करें? सेव की हुई विज़िट हट जाएँगी।\nReset demo village? Saved visits will be removed.')) { localStorage.removeItem(KEY); localStorage.removeItem(SENT); location.hash = '#/'; location.reload(); } };

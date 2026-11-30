@@ -125,7 +125,7 @@ object Forms {
                 .let { c -> if (c.size > 1) c - "none" else c }.takeIf { it.isNotEmpty() }?.joinToString(",")
             "date" -> runCatching { LocalDate.parse(s).toString() }.getOrNull()
             "phone" -> s.filter { it.isDigit() }.takeLast(10).takeIf { it.length == 10 }
-            else -> s
+            else -> Pending.redactHiv(s)
         }
     }
 

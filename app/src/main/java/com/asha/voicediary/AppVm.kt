@@ -369,7 +369,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             .filter { it.status == "SAVED" && it.patientId == p?.id && it.form == "pnc_hbnc_visit" && it.id != draft.id }
             .maxByOrNull { it.day }?.values?.num("baby_weight_kg")
         val ageMonths = p?.birthDay?.let { ((draft.day - it) / 30.4).toInt() }
-        return draft.copy(patientId = p?.id, audioPath = null, status = "SAVED", form = form.id, values = all,
+        return draft.copy(patientId = p?.id, audioPath = null, transcript = Pending.redactHiv(draft.transcript), status = "SAVED", form = form.id, values = all,
             danger = Rules.danger(form.id, all, prevBabyWeight, ageMonths), flags = Forms.missing(form, all).map { it.id })
     }
 

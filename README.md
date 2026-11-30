@@ -1,68 +1,94 @@
 # ASHA Voice Diary
 
-**Say it once, filled everywhere.** A voice-first visit logbook for ASHA workers (India's village health workers): she describes a home visit once, out loud, in Hindi mixed with English, and the app fills the register, asks for anything missing, flags danger signs, plans her visits and builds her monthly incentive claim.
+**Say it once, filled everywhere.** A voice-first visit logbook for ASHA workers, India's village health workers: she describes a home visit once, in Hindi or Hinglish, and the register, danger alerts, visit plan and incentive claim fill themselves.
+
+**The problem.** After every home visit an ASHA copies the same facts by hand into several paper registers, and she is paid only for what is recorded. Danger signs such as high BP in pregnancy get written down and missed, and most existing apps expect her to type.
+
+[Pitch deck (PDF)](docs/ASHA-Voice-Diary-Pitch-Deck.pdf) · Demo video: **TODO: add link** · Android APK: **TODO: add GitHub Releases link**
 
 Built for the Scaler x Wispr Flow "India Runs on Voice" hackathon (Healthcare track).
 
-## Run it (judges: start here)
+## Quick start
 
 ```bash
 docker compose up --build
 ```
 
-Open **http://localhost:3000** in **Chrome or Edge** and allow the microphone. No API keys and no `.env` file are needed.
+Open **http://localhost:3000** in **Chrome or Edge** and allow the microphone. No API keys and no `.env` file are needed. Stop it with `docker compose down`.
 
-1. Tap the big 🎤 and speak a visit in Hindi, then tap again to stop. No mic? Type in the box under it.
-2. Open the tiles: **बाकी विज़िट** (visits due, most urgent first), **पैसा** (incentive claim computed from saved visits), **अलर्ट** and **रजिस्टर**. Saved visits survive a reload. **🔄 Reset demo village** starts over.
+Tap the big 🎤 and speak, type in the box under it, or click a **Try a demo sentence** button:
 
-Stop it with `docker compose down`.
+| Button | What it shows |
+|---|---|
+| **a. Normal ANC visit** | Weight, BP, Hb, iron tablets and the baby's movement are filled from one sentence. It asks only what she left out, reads the visit back, and saves on "haan". No alert. |
+| **b. ANC visit, weight missing** | "130 by 85" is understood from spoken number words, and the app **asks for the weight**. |
+| **c. Danger visit** | BP 160/110, severe headache and blurred vision. Tap **Sunita Devi** (the village has two Sunitas), then save: a **red alert** with **108** and **ANM** buttons. |
 
-### Demo Mode vs real AI
+Answer each question by voice or typing. Say or type `chhodo` or `pata nahi` to leave one blank, or `bas` to skip the rest. Then click **हाँ, सेव करें / Yes, save**.
 
-With no key, a yellow banner says *"Demo Mode: AI key not set. Using the built-in parser."* A rule-based parser (`web/src/fallbackParser.js`) handles the village names, BP ("120 by 80", "ek sau tees by pachasi"), weight, temperature, Hb, iron tablets and symptom words (sar dard, dhundhla, khoon, daure, sujan). It reads Roman Hindi and the Devanagari that Chrome's Hindi speech recognition returns.
+After saving, look at **रजिस्टर** (register), **बाकी विज़िट** (visits due), **पैसा** (incentive claim) and **अलर्ट** (alerts). Visits survive a reload. **Reset demo village** is on the **About** page.
 
-For the real AI, copy `.env.example` to `.env`, add a key and run `docker compose up --build` again:
+## Demo Mode and real AI
 
-- `GEMINI_API_KEY=...` uses Google Gemini (`gemini-3.5-flash-lite`, the default provider).
-- `AI_PROVIDER=claude` plus `ANTHROPIC_API_KEY=...` uses Claude Haiku 5.5.
+With no key, a yellow banner says *"Demo Mode: AI key not set. Using the built-in parser."* The built-in parser understands the demo sentences and similar visits in Roman Hindi and Devanagari. It is simpler than the AI.
 
-Keys stay on the server and never reach the browser. If the AI call fails, the server falls back to the built-in parser.
+For real AI, copy `.env.example` to `.env`, add a key and run `docker compose up --build` again:
 
-## The Android app
+- `GEMINI_API_KEY=...` uses Google Gemini (the default).
+- `AI_PROVIDER=claude` and `ANTHROPIC_API_KEY=...` uses Claude Haiku 5.5.
 
-The full product is a native Android app in `app/` (Kotlin, Jetpack Compose, Room, WorkManager; minSdk 26, runs on 2 GB phones). The website has the same features: all six register forms (pregnancy registration, ANC, delivery, PNC/HBNC, HBYC, eligible couple), new patients by voice, hand-fill and speak-to-fill, visit detail and edit, the patients list, the visits-due plan, voice commands and sending the claim to the ANM. Only the phone has the home-screen mic widget and background sync.
+Keys stay on the server and never reach the browser.
 
-Build the APK (Android SDK and JDK 17+ needed):
+## Android app
+
+The full product is a native app in `app/` (Kotlin, Jetpack Compose, Room, WorkManager; Android 8+). On top of what the website does, it adds:
+
+- **Home-screen widget**: one tap starts the mic.
+- **Offline queue**: with no internet it keeps the recording on the phone, transcribes it and fills the form when internet returns, and lists it under "Visits to finish". The recording is deleted once she confirms. If offline Hindi speech is installed (Android 13+), possible danger signs are flagged right after she stops speaking.
+- **Morning reminder** at about 8 AM with the day's visits.
+
+Download: **TODO: add GitHub Releases link**. To build it (Android SDK and JDK 17+):
 
 ```bash
-# put GEMINI_API_KEY=... (and optionally ANTHROPIC_API_KEY=..., AI_PROVIDER=claude) in local.properties
 ./gradlew assembleRelease        # Windows: .\gradlew.bat assembleRelease
 # APK: app/build/outputs/apk/release/app-release.apk
 ```
 
-The release build has no debug panel. It is signed with the debug key so it installs directly; use a real keystore for the Play Store.
+Keys go in `local.properties` (git-ignored): `GEMINI_API_KEY=...`, optionally `ANTHROPIC_API_KEY`, `AI_PROVIDER`, `SARVAM_API_KEY`. Anything set there is built **into** the APK, so never publish an APK built with a real key. Without a key the app still opens, records offline and can be filled by hand. The release APK is signed with a debug key so that it installs directly.
 
 ## Architecture
 
 ```
-voice ──▶ speech-to-text ──▶ AI extraction (strict JSON) ──▶ validate in code ──▶ ask missing fields
-                              └─ or built-in parser                              ──▶ read back ──▶ "haan" ──▶ save
-saved visit ──▶ danger rules (code) ──▶ alert     saved visits ──▶ register · visits due · incentive claim
+voice ─▶ speech to text ─▶ AI extracts values (or built-in parser) ─▶ validated in code
+      ─▶ asks what is missing ─▶ reads back ─▶ "haan" ─▶ saved visit
+saved visit ─▶ danger rules      saved visits ─▶ register · visits due · incentive claim
 ```
 
-- **One file defines the forms**: `app/src/main/assets/asha-forms.json` holds the official NHM/MoHFW fields, Hindi questions, `required`/`ask_when` conditions, danger-rule messages and schedules. Both apps read it; Docker copies it from there.
-- **One visit record is the single source of truth.** The register, the due list and the incentive claim are computed views of saved visits.
-- **Web demo** (`web/`): Node 20 + Express (`src/server.js`) and plain HTML/CSS/JS (`public/`) with no build step. Browser speech recognition (`hi-IN`) and `speechSynthesis`; data in `localStorage`, seeded with the demo village. The shared logic (`src/forms.js`, `src/dangerRules.js`, `src/demo.js`) runs in both Node and the browser.
-- **Tests**: `cd web && npm test` runs `test-sentences.json` through the fallback parser and the danger rules. The Android unit tests run with `./gradlew test`.
+- **One shared forms file**: `app/src/main/assets/asha-forms.json` holds six official NHM/MoHFW forms, the Hindi questions and the danger messages. Both apps read it, and Docker copies it from there.
+- **The AI only extracts values** from what she said. Every value is checked in code.
+- **29 fixed danger rules in code**: `logic/Rules.kt`, with the same thresholds in `web/src/dangerRules.js`.
+- **NHM pay rates in code**: the claim is computed from confirmed visits only.
+- **One visit record is the single source of truth.** The register, the plan and the claim are views of it.
+- **Web** (`web/`): Node 20 and Express, plain HTML/CSS/JS, no build step. Data stays in the browser's `localStorage`.
+- **Tests**: `cd web && npm ci && npm test`; Android: `./gradlew testDebugUnitTest`.
 
 ## Safety
 
-- **Danger signs are fixed rules in code** (`logic/Rules.kt`, ported to `web/src/dangerRules.js` with the same thresholds). The AI only extracts what she said; it never decides a danger sign.
-- **The app never diagnoses.** Every alert says to tell the ANM today or call 108.
-- **Nothing AI-filled is saved until the ASHA confirms** by saying "haan" or tapping the button.
-- **Made-up demo data only**: one demo village of invented families. No real names, Aadhaar or phone numbers.
-- Incentive amounts come from the NHM ASHA incentive rates (2025-26) and are fixed in code. Only her confirmed visits decide the claim, so she can't edit it.
+- It **never diagnoses**. Referral alerts say to tell the ANM or call 108.
+- **Nothing is saved without "haan"** (or tapping the save button).
+- **Made-up data only**: one invented village, no real names, Aadhaar or phone numbers.
+- **HIV status is never stored**: no form has a field for it, the AI is told to leave it out, and mentions are removed from saved text.
+
+## Dependencies, and what happens if they fail
+
+| Depends on | If it fails |
+|---|---|
+| Web speech (Chrome/Edge recognition, needs internet) | Type in the box, fill a form by hand, or use the demo buttons |
+| Android speech (Google recognizer; Sarvam AI if a key is set) | The visit is recorded and finished later, or filled by hand |
+| Spoken replies (browser or phone Hindi voice) | The same text is always on screen |
+| Gemini or Claude on the web | The server switches to the built-in parser |
+| Gemini or Claude on Android | The visit waits in the queue and nothing is lost; or fill it by hand |
 
 ## Built hands-free
 
-The whole app was built hands-free: every instruction to Claude Code was dictated with **Wispr Flow**, not typed.
+Built hands-free with **Wispr Flow**: instructions to Claude Code were dictated, not typed.

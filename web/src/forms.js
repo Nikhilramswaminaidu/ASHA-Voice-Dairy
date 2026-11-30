@@ -49,9 +49,12 @@ export function clean(f, raw) {
     }
     case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
     case 'phone': { const d = s.replace(/\D/g, '').slice(-10); return d.length === 10 ? d : null; }
-    default: return s;
+    default: return redactHiv(s);
   }
 }
+
+/** HIV status is never stored, even if said (Pending.redactHiv): the word and what follows it are dropped. */
+export const redactHiv = text => text.replace(/(?<![\p{L}\p{M}])(?:h\.?\s?i\.?\s?v|aids|एच\s?आई\s?वी|एचआइवी|एड्स)(?![\p{L}\p{M}])(?:\s+(?:test|टेस्ट|status|स्टेटस|report|रिपोर्ट|positive|पॉज़िटिव|पॉजिटिव|negative|नेगेटिव|nikla|निकला|aaya|आया|hai|है|tha|था|ka|का|ki|की)(?![\p{L}\p{M}]))*/giu, '[…]');
 
 /** Ai.kt Prompt.parse: AI values on top of [current], each validated; "unknown" blanks the field (not asked again). */
 export function mergeAi(formId, entries, current) {

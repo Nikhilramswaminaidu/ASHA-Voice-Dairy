@@ -69,6 +69,10 @@ expect(askIds('anc_visit', { weeks_pregnant: '30' }) === 'weight_kg,bp_systolic,
 expect(!askIds('anc_visit', { weeks_pregnant: '10' }).includes('foetal_movement'), 'ask_when still applies (no foetal movement before 20 weeks)');
 expect(askIds('eligible_couple_followup', { pregnancy_suspected: 'yes' }).includes('pregnancy_test') && !askIds('pregnancy_registration', {}).includes('past_illness'),
   'EC asks the pregnancy test when suspected; registration skips optional history');
+expect(Forms.redactHiv('wajan 55 HIV positive hai BP 120 by 80') === 'wajan 55 […] BP 120 by 80' && Forms.redactHiv('एचआईवी टेस्ट नेगेटिव आया वज़न 55') === '[…] वज़न 55'
+  && Forms.redactHiv('archive theek') === 'archive theek', 'HIV status is never stored');
+const pages = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+for (const c of cases.filter(c => c.demo)) expect(pages.includes(`data-demo="${c.text}"`), `home page has demo sentence ${c.id}`);
 expect(Forms.nameOnly('काजल के घर गई थी') === 'काजल', 'nameOnly Devanagari');
 expect(!Forms.firstNameFits('Priya Kumari', village.find(p => p.name === 'Sunita Kumari')) &&
   Forms.firstNameFits('सुनीता देवी', village.find(p => p.name === 'Sunita Devi')), 'surname alone is not a match');
