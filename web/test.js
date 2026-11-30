@@ -5,6 +5,7 @@ import { parse } from './src/fallbackParser.js';
 import { danger, implemented } from './src/dangerRules.js';
 import * as Demo from './src/demo.js';
 import { formsPath } from './src/paths.js';
+import { dueList, claim } from './public/plan.js';
 
 const formsJson = JSON.parse(readFileSync(formsPath, 'utf8'));
 Forms.init(formsJson);
@@ -58,5 +59,28 @@ for (const [form, v, id, want] of checks) {
   const got = danger(form, v, null, 6).includes(id);
   if (got !== want) { failed++; console.log(`FAIL threshold ${id} ${JSON.stringify(v)}: ${got}`); }
 }
-console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} sentences + ${checks.length} thresholds passed`);
+// Ported Android rules: registration computed fields, names, skip words, JSY claim, monthly family-planning visit.
+const expect = (ok, what) => { checks.push(what); if (!ok) { failed++; console.log('FAIL ' + what); } };
+const reg = Forms.computed('pregnancy_registration', null, Forms.epochDay('2026-11-29'), { lmp_date: '2026-10-01' });
+expect(reg.edd === '2027-07-08' && reg.weeks_at_registration === '8' && reg.registered_within_12_weeks === 'yes', 'registration computed ' + JSON.stringify(reg));
+const askIds = (form, v) => Forms.toAsk(form, v).map(f => f.id).join();
+expect(askIds('anc_visit', { weeks_pregnant: '30' }) === 'weight_kg,bp_systolic,bp_diastolic,hb_gm,urine_albumin,foetal_movement,symptoms,twins',
+  'ANC asks required + danger-rule fields: ' + askIds('anc_visit', { weeks_pregnant: '30' }));
+expect(!askIds('anc_visit', { weeks_pregnant: '10' }).includes('foetal_movement'), 'ask_when still applies (no foetal movement before 20 weeks)');
+expect(askIds('eligible_couple_followup', { pregnancy_suspected: 'yes' }).includes('pregnancy_test') && !askIds('pregnancy_registration', {}).includes('past_illness'),
+  'EC asks the pregnancy test when suspected; registration skips optional history');
+expect(Forms.nameOnly('काजल के घर गई थी') === 'काजल', 'nameOnly Devanagari');
+expect(!Forms.firstNameFits('Priya Kumari', village.find(p => p.name === 'Sunita Kumari')) &&
+  Forms.firstNameFits('सुनीता देवी', village.find(p => p.name === 'Sunita Devi')), 'surname alone is not a match');
+expect(Forms.skip('छोड़ो') === 'one' && Forms.skip('sab chhodo') === 'all' && Forms.skip('58 kilo') === null, 'skip words');
+expect(Forms.command('aaj kiske ghar jaana hai') === 'plan' && Forms.command('kitna paisa bana') === 'money', 'voice commands');
+const deliv = { id: 99, patientId: 12, day: t, createdAt: t * 864e5, form: 'delivery_outcome', values: { delivery_place: 'phc' }, danger: [] };
+const jsy = vs => claim(vs, village, t).find(l => l.type === 'jsy').amount;
+expect(jsy([...Demo.visits(t), deliv]) - jsy(Demo.visits(t)) === 600, 'JSY Rs 600 for an institutional delivery');
+expect(jsy([...Demo.visits(t), { ...deliv, values: { delivery_place: 'home' } }]) === jsy(Demo.visits(t)), 'no JSY for a home delivery');
+expect(dueList(village, Demo.visits(t), t).some(d => d.patient.id === 11), 'EC Geeta Devi due this month');
+const ec = { id: 98, patientId: 11, day: t, createdAt: 0, form: 'eligible_couple_followup', values: {}, danger: [] };
+expect(!dueList(village, [...Demo.visits(t), ec], t).some(d => d.patient.id === 11), "EC not due after this month's visit");
+
+console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} sentences + ${checks.length} rule checks passed`);
 process.exit(failed ? 1 : 0);

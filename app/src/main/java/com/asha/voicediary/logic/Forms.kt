@@ -31,6 +31,8 @@ data class DangerRule(val id: String, val appliesTo: List<String>, val severity:
 object Forms {
     lateinit var all: List<Form>; private set
     lateinit var rules: Map<String, DangerRule>; private set
+    /** Per form: field ids a danger rule reads (from each rule's `condition`). A blank one could hide a danger sign. */
+    private var watched: Map<String, Set<String>> = emptyMap()
 
     fun init(json: String) {
         val o = JSONObject(json)
@@ -43,10 +45,23 @@ object Forms {
                 )
             })
         }
-        rules = o.getJSONArray("danger_rules").objects().associate { r ->
+        val ruleJson = o.getJSONArray("danger_rules").objects()
+        rules = ruleJson.associate { r ->
             r.getString("id") to DangerRule(r.getString("id"), r.getJSONArray("applies_to").strings(), r.getString("severity"), r.getString("say_hi"))
         }
+        watched = all.associate { f ->
+            val ids = f.fields.map { it.id }.toSet()
+            f.id to ruleJson.filter { f.id in it.getJSONArray("applies_to").strings() }
+                .flatMap { Regex("\\w+").findAll(it.optString("condition")).map { m -> m.value }.toList() }.filter { it in ids }.toSet()
+        }
     }
+
+    /** Asked back by voice: required fields plus every field a danger rule reads. */
+    fun important(form: Form, f: Field) = f.required || f.id in watched[form.id].orEmpty()
+
+    /** Important, askable fields with no value yet (ask-when checked), in register order. */
+    fun toAsk(form: Form, all: Map<String, String>): List<Field> =
+        form.fields.filter { it.asked && important(form, it) && it.id !in all && askWhenOk(it, all) }
 
     fun form(id: String) = all.firstOrNull { it.id == id } ?: all.first { it.id == "anc_visit" }
 

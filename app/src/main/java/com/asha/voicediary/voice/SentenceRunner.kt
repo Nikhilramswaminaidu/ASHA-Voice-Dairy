@@ -146,7 +146,7 @@ object SentenceRunner {
             if (changed.isNotEmpty()) bad += "also changed: ${changed.joinToString()}"
         }
         if (c.ask != null) {
-            val next = Forms.missing(form, all).firstOrNull()?.askHi
+            val next = Forms.toAsk(form, all).firstOrNull()?.askHi // same order the voice loop asks in
             if (next != c.ask) bad += "next question \"$next\", expected \"${c.ask}\""
         }
         val ageMonths = patient?.birthDay?.let { ((today.toEpochDay() - it) / 30.4).toInt() }

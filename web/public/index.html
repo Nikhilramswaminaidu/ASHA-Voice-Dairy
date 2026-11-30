@@ -4,71 +4,167 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#b0166a">
+  <meta name="description" content="ASHA Voice Diary: say a home visit once in Hindi, and the register, danger alerts, visit plan and incentive claim fill themselves.">
   <title>ASHA Voice Diary</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-<main>
-  <div id="banner" class="banner" hidden>⚠️ <b>Demo Mode: AI key not set. Using the built-in parser.</b></div>
+<header class="site">
+  <div class="wrap bar">
+    <a class="logo" href="#/"><span class="dot">🎤</span><span>ASHA Voice Diary<small>Say it once, filled everywhere</small></span></a>
+    <button class="menu" id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav id="nav" class="nav">
+      <a href="#/" data-page="home">🎙️ विज़िट दर्ज करें<small>Record visit</small></a>
+      <a href="#/plan" data-page="plan">📋 बाकी विज़िट<small>Visits due</small></a>
+      <a href="#/patients" data-page="patients">👪 परिवार<small>Patients</small></a>
+      <a href="#/register" data-page="register">📒 रजिस्टर<small>Register</small></a>
+      <a href="#/money" data-page="money">💰 पैसा<small>Incentive claim</small></a>
+      <a href="#/alerts" data-page="alerts">🚨 अलर्ट<small>Alerts</small></a>
+      <a href="#/about" data-page="about">ℹ️ जानकारी<small>About</small></a>
+    </nav>
+  </div>
+</header>
 
-  <!-- Home -->
-  <section id="home" class="screen">
-    <header class="hello">
-      <h1>नमस्ते दीदी 🙏</h1>
-      <p class="sub">Namaste, ASHA didi · रामपुर (demo village)</p>
-    </header>
+<div id="banner" class="banner" hidden><div class="wrap">⚠️ <b>Demo Mode: AI key not set. Using the built-in parser.</b>
+  <span>Add a Gemini or Claude key in <code>.env</code> for real AI extraction.</span></div></div>
 
-    <div class="card talk">
-      <p id="say" class="say">🎤 बटन दबाकर विज़िट के बारे में बोलिए।</p>
-      <p class="sub" id="sayEn">Tap the mic and describe the visit in Hindi.</p>
-      <p id="live" class="live" hidden></p>
-      <div id="choices" class="choices" hidden></div>
-      <div id="confirm" class="row" hidden>
-        <button class="btn yes" id="yes">✅ हाँ, सेव करें<small>Yes, save</small></button>
-        <button class="btn no" id="no">✏️ नहीं, बदलें<small>No, change</small></button>
+<main class="wrap">
+  <!-- Record a visit -->
+  <section id="page-home" class="page">
+    <div class="hero">
+      <div>
+        <h1>नमस्ते दीदी 🙏</h1>
+        <p class="lead">विज़िट के बारे में एक बार बोलिए। रजिस्टर, अलर्ट, प्लान और पैसा अपने आप भर जाएँगे।</p>
+        <p class="sub">Describe a home visit once, in Hindi. The register, danger alerts, visit plan and incentive claim fill themselves. Demo village: रामपुर / Rampur.</p>
+      </div>
+      <div class="kpis">
+        <a class="kpi" href="#/plan"><span>📋</span><b id="nDue">–</b><small>visits due</small></a>
+        <a class="kpi money" href="#/money"><span>💰</span><b id="nMoney">–</b><small>claim this month</small></a>
+        <a class="kpi danger" href="#/alerts"><span>🚨</span><b id="nAlerts">–</b><small>referral alerts</small></a>
+        <a class="kpi" href="#/register"><span>📒</span><b id="nVisits">–</b><small>saved visits</small></a>
       </div>
     </div>
 
-    <button id="mic" class="mic" aria-label="बोलें / Speak"><span id="micIcon">🎤</span></button>
-    <p class="micLabel"><span id="micText">बोलें</span><small id="micSub">Tap to speak</small></p>
+    <div class="grid2">
+      <div class="panel voice">
+        <div class="panelHead"><h2>🎙️ विज़िट दर्ज करें</h2><small>Record a visit</small></div>
+        <div class="assistant">
+          <p id="say" class="say">🎤 बटन दबाकर विज़िट के बारे में बोलिए।</p>
+          <p class="sub" id="sayEn">Tap the mic and describe the visit in Hindi.</p>
+          <p id="live" class="live" hidden></p>
+          <div id="choices" class="choices" hidden></div>
+          <div id="confirm" class="row" hidden>
+            <button class="btn yes" id="yes">✅ हाँ, सेव करें<small>Yes, save</small></button>
+            <button class="btn no" id="no">✏️ नहीं, बदलें<small>No, change</small></button>
+          </div>
+        </div>
+        <div class="demos">
+          <p class="label">🗣️ 🎤 दबाकर यह बोलिए <small>Tap the mic and say this</small></p>
+          <blockquote class="script">
+            <p lang="hi">आज सुनीता देवी के घर गई थी, BP 150 बाय 100 था, सिर में बहुत तेज़ दर्द है।</p>
+            <small>Aaj Sunita Devi ke ghar gayi thi, BP 150 by 100 tha, sir mein bahut tez dard hai.</small>
+          </blockquote>
+          <p class="sub">The app then asks for each missing detail the ANC form needs: weight, Hb, urine protein, baby's movement, twins. Answer each one, or say "छोड़ो" to skip it or "बस" to finish. It reads the visit back, saves when you say "हाँ", then raises the danger alert.</p>
+        </div>
+        <div class="micRow">
+          <button id="mic" class="mic" aria-label="बोलें / Speak"><span id="micIcon">🎤</span></button>
+          <p class="micLabel"><span id="micText">बोलें</span><small id="micSub">Tap to speak · Chrome / Edge</small></p>
+        </div>
+        <form id="typeForm" class="type">
+          <input id="typed" autocomplete="off" placeholder="या यहाँ लिखें… / or type the visit here">
+          <button class="btn small" aria-label="Send">➤</button>
+        </form>
+        <a class="btn ghost handfill" href="#/edit/new">✍️ हाथ से भरें <small>Fill a form by hand</small></a>
+      </div>
 
-    <form id="typeForm" class="type">
-      <input id="typed" autocomplete="off" placeholder="या यहाँ लिखें… / or type here">
-      <button class="btn small" aria-label="Send">➤</button>
-    </form>
-
-    <div class="demos">
-      <p class="label">🧪 डेमो वाक्य आज़माएँ <small>Try a demo sentence</small></p>
-      <div id="demoButtons" class="demoRow"></div>
+      <div class="side">
+        <div class="panel">
+          <div class="panelHead"><h2>💬 बातचीत</h2><small>This visit, step by step</small></div>
+          <ol id="log" class="log"><li class="empty">अभी कोई बातचीत नहीं / No conversation yet</li></ol>
+        </div>
+        <div class="panel">
+          <div class="panelHead"><h2>📋 सबसे ज़रूरी</h2><a href="#/plan">सब देखें / See all →</a></div>
+          <div id="duePreview"></div>
+        </div>
+      </div>
     </div>
-
-    <nav class="tiles">
-      <button class="tile" data-go="plan"><span class="ti">📋</span><b>बाकी विज़िट</b><small>Visits due</small><em id="nDue"></em></button>
-      <button class="tile money" data-go="money"><span class="ti">💰</span><b>पैसा</b><small>Incentive claim</small><em id="nMoney"></em></button>
-      <button class="tile danger" data-go="alerts"><span class="ti">🚨</span><b>अलर्ट</b><small>Danger signs</small><em id="nAlerts"></em></button>
-      <button class="tile" data-go="register"><span class="ti">📒</span><b>रजिस्टर</b><small>Saved visits</small><em id="nVisits"></em></button>
-    </nav>
-
-    <button id="reset" class="link">🔄 डेमो गाँव रीसेट करें <small>Reset demo village</small></button>
   </section>
 
-  <!-- List screens -->
-  <section id="list" class="screen" hidden>
-    <button class="back" data-go="home">← वापस <small>Back</small></button>
-    <h2 id="listTitle"></h2>
-    <p class="sub" id="listSub"></p>
-    <div id="listBody"></div>
+  <!-- Data pages -->
+  <section id="page-plan" class="page" hidden>
+    <div class="pageHead"><h1>📋 बाकी विज़िट</h1><p class="sub">Visits due now, most urgent first: high-risk women, then the longest waiting. Computed from the register and the NHM visit schedules. Or ask the mic: "आज किसके घर जाना है?"</p>
+      <button class="btn no fit" id="planRead" type="button">🔊 सुनाओ <small>Read aloud</small></button></div>
+    <div class="panel"><div id="planBody"></div></div>
+  </section>
+
+  <section id="page-patients" class="page" hidden>
+    <div class="pageHead"><h1>👪 परिवार — रामपुर</h1><p class="sub">Everyone in the demo village. A pregnancy registration adds a woman; a delivery turns her into a mother and adds the baby.</p></div>
+    <div class="panel"><div id="patientsBody"></div></div>
+  </section>
+  <section id="page-patient" class="page" hidden><div id="patientBody"></div></section>
+  <section id="page-visit" class="page" hidden><div id="visitBody"></div></section>
+  <section id="page-edit" class="page" hidden><div id="editBody"></div></section>
+
+  <section id="page-register" class="page" hidden>
+    <div class="pageHead"><h1>📒 रजिस्टर</h1><p class="sub">Every saved visit. One visit record fills every register: the plan, alerts and claim are views of it.</p></div>
+    <div class="panel">
+      <div class="filters">
+        <input id="q" type="search" placeholder="🔍 नाम खोजें / Search name">
+        <select id="formFilter" aria-label="Form"><option value="">सभी फ़ॉर्म / All forms</option></select>
+      </div>
+      <div id="registerBody"></div>
+    </div>
+  </section>
+
+  <section id="page-money" class="page" hidden>
+    <div class="pageHead"><h1>💰 प्रोत्साहन राशि दावा</h1><p class="sub">Incentive claim for this month, computed from saved visits with the NHM ASHA incentive rates (2025-26). Rates are fixed in code; only confirmed visits decide the amount.</p></div>
+    <div id="moneyBody"></div>
+  </section>
+
+  <section id="page-alerts" class="page" hidden>
+    <div class="pageHead"><h1>🚨 अलर्ट</h1><p class="sub">Danger signs found in saved visits. Fixed rules in code, never the AI. The app never diagnoses: refer to the ANM or call 108.</p></div>
+    <div class="panel"><div id="alertsBody"></div></div>
+  </section>
+
+  <section id="page-about" class="page about" hidden>
+    <div class="pageHead"><h1>ℹ️ ASHA Voice Diary के बारे में</h1><p class="sub">About this project</p></div>
+    <div class="grid3">
+      <div class="panel"><h2>🗣️ बोलिए</h2><p>The ASHA describes a home visit once, out loud, in Hindi mixed with English. Speech recognition turns it into text in the browser.</p></div>
+      <div class="panel"><h2>🧠 समझना</h2><p>An AI model (Gemini or Claude) extracts the official register fields as strict JSON. Without a key, a built-in rule parser does it. Every value is validated in code.</p></div>
+      <div class="panel"><h2>✅ पक्का करें</h2><p>The app asks for any missing required field, reads the visit back, and saves only when she says "haan" or taps the button.</p></div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <h2>🛡️ सुरक्षा / Safety</h2>
+        <ul>
+          <li>Danger signs are fixed rules in code (same thresholds as the Android app), never decided by the AI.</li>
+          <li>The app never diagnoses. Every alert says: tell the ANM today or call 108.</li>
+          <li>Nothing AI-filled is saved until the ASHA confirms.</li>
+          <li>Made-up demo data only: no real names, Aadhaar or phone numbers. Data stays in this browser (localStorage).</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h2>📱 Android ऐप</h2>
+        <p>This website has the same features as the Android app: all six register forms (pregnancy registration, ANC, delivery, PNC/HBNC, HBYC, eligible couple), voice and hand filling, the visits-due plan, alerts and the incentive claim sent to the ANM. Only the phone has the home-screen mic widget and background sync.</p>
+        <p class="sub">Built for the Scaler × Wispr Flow "India Runs on Voice" hackathon, hands-free with Wispr Flow.</p>
+        <button id="reset" class="btn no">🔄 डेमो गाँव रीसेट करें<small>Reset demo village</small></button>
+      </div>
+    </div>
   </section>
 </main>
 
-<!-- Danger alert: full screen -->
+<footer class="site">
+  <div class="wrap">ASHA Voice Diary · demo data only · never a diagnosis: refer to ANM / 108 · <a href="#/about">About</a></div>
+</footer>
+
+<!-- Danger alert -->
 <div id="alert" class="alert" hidden role="alertdialog" aria-labelledby="alertTitle">
   <div class="alertBox">
     <p class="big">🚨</p>
     <h2 id="alertTitle">खतरे का संकेत</h2>
-    <p class="sub light">Danger sign: refer today. This app never diagnoses.</p>
+    <p class="light">Danger sign: refer today. This app never diagnoses.</p>
     <div id="alertMsgs"></div>
     <a class="btn call" href="tel:108">📞 108 बुलाएँ <small>Call ambulance</small></a>
     <a class="btn anm" href="tel:">👩‍⚕️ ANM दीदी को फ़ोन <small>Call your ANM</small></a>

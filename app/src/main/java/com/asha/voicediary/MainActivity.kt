@@ -544,7 +544,7 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
                 val all = values + Forms.computed(form.id, values, patient, old?.day ?: LocalDate.now().toEpochDay())
                 items(form.fields.filter { it.asked && Forms.askWhenOk(it, all) }, key = { it.id }) { f ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text((if (f.required) "❓ " else "") + f.label, style = T.Caption)
+                        Text((if (Forms.important(form, f)) "❓ " else "") + f.label, style = T.Caption)
                         FieldInput(f, values[f.id]) { if (it.isNullOrBlank()) values.remove(f.id) else values[f.id] = it }
                     }
                     HorizontalDivider(color = C.Line)

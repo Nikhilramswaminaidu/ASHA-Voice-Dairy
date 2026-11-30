@@ -170,13 +170,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             return queue(draft, "Naam samajh nahi aaya. Yeh visit baad mein confirm karne ke liye rakh li hai.")
         }
 
-        // Everything she said at once is already filled. Ask each required field still missing, once, directly
+        // Everything she said at once is already filled. Ask each important field (required, or read by a danger
+        // rule) still missing, once, directly
         // (ask-when rules apply). An answer may fill several fields. Silence, a mic tap, or "silent"/"chhodo" skips to
         // the next question; "sab chhodo"/"bas" skips the rest.
         val asked = mutableSetOf<String>()
         while (true) {
             val all = x.values + Forms.computed(form.id, x.values, patient, draft.day)
-            val f = Forms.missing(form, all).firstOrNull { it.id !in asked } ?: break
+            val f = Forms.toAsk(form, all).firstOrNull { it.id !in asked } ?: break
             asked += f.id
             say(f.askHi)
             val ans = hearText()
@@ -192,7 +193,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         repeat(4) {
             if (debug.value.toReadbackSec == null && spokeAt > 0)
                 debug.value = debug.value.copy(toReadbackSec = (android.os.SystemClock.elapsedRealtime() - spokeAt) / 1000.0)
-            val left = Forms.missing(form, x.values + Forms.computed(form.id, x.values, patient, draft.day)).size
+            val left = Forms.toAsk(form, x.values + Forms.computed(form.id, x.values, patient, draft.day)).size
             say(Forms.summary(form, x.values, name) + (if (left > 0) ". $left jaankari baaki hai" else "") + ". Sahi hai?")
             val ans = hearText()
             if (Rules.isYes(ans)) return save(form, x.values, patient, draft)

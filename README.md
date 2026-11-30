@@ -34,7 +34,7 @@ Keys stay on the server and never reach the browser. If the AI call fails, the s
 
 ## The Android app
 
-The full product is a native Android app in `app/` (Kotlin, Jetpack Compose, Room, WorkManager; minSdk 26, runs on 2 GB phones). Beyond the web demo, it covers all six register forms (pregnancy registration, ANC, delivery, PNC/HBNC, HBYC, eligible couple), a home-screen mic widget, background sync and sending the claim to the ANM.
+The full product is a native Android app in `app/` (Kotlin, Jetpack Compose, Room, WorkManager; minSdk 26, runs on 2 GB phones). The website has the same features: all six register forms (pregnancy registration, ANC, delivery, PNC/HBNC, HBYC, eligible couple), new patients by voice, hand-fill and speak-to-fill, visit detail and edit, the patients list, the visits-due plan, voice commands and sending the claim to the ANM. Only the phone has the home-screen mic widget and background sync.
 
 Build the APK (Android SDK and JDK 17+ needed):
 

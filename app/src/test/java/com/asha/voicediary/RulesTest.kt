@@ -79,6 +79,10 @@ class RulesTest {
         assertEquals("30", c["weeks_pregnant"]); assertEquals("3", c["anc_number"])
         val missing = Forms.missing(anc, c).map { it.id }
         assertEquals(listOf("weight_kg", "bp_systolic", "bp_diastolic", "symptoms"), missing)
+        // Voice asks back required + danger-rule fields (Hb, urine albumin, foetal movement at 20+ weeks, twins).
+        assertEquals(listOf("weight_kg", "bp_systolic", "bp_diastolic", "hb_gm", "urine_albumin", "foetal_movement", "symptoms", "twins"),
+            Forms.toAsk(anc, c).map { it.id })
+        assertTrue("pregnancy_test" in Forms.toAsk(Forms.form("eligible_couple_followup"), mapOf("pregnancy_suspected" to "yes")).map { it.id })
         assertTrue(Forms.askWhenOk(anc.field("contraception_preference")!!, c))   // anc_number == 3
         assertFalse(Forms.askWhenOk(anc.field("folic_acid_tablets")!!, c))        // only up to 12 weeks
         assertFalse(Forms.askWhenOk(anc.field("referral_facility")!!, c))         // referred unknown
