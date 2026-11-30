@@ -6,9 +6,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 
 /**
  * Default provider: Google Gemini (free tier) via the REST generateContent endpoint. JSON-only output under the
@@ -32,15 +34,28 @@ object GeminiExtractor : VisitExtractor {
                 .put("responseMimeType", "application/json")
                 .put("responseJsonSchema", JSONObject(schema)))
             .toString()
-        try { post(body) } catch (e: IOException) {
-            delay(if (e is Retryable) e.waitMs else 500)
-            post(body)
-        }
+        postRetrying(body)
+    }
+
+    private suspend fun postRetrying(body: String) = try { post(body) } catch (e: IOException) {
+        delay(if (e is Retryable) e.waitMs else 500)
+        post(body)
+    }
+
+    /** Recording -> verbatim transcript, "" if nobody speaks. Throws IOException when it is worth trying again later. */
+    suspend fun transcribe(audio: File, mime: String): String = withContext(Dispatchers.IO) {
+        val parts = JSONArray()
+            .put(JSONObject().put("text", "Transcribe this recording word for word in Hindi/Hinglish exactly as spoken. " +
+                "Output only the transcript. If there is no speech, output NO_SPEECH."))
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", mime).put("data", Base64.getEncoder().encodeToString(audio.readBytes()))))
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("temperature", 0)).toString()
+        postRetrying(body).trim().let { if ("NO_SPEECH" in it) "" else it }
     }
 
     private fun post(body: String): String {
         val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 20_000
+            requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 60_000
             setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_API_KEY)
             setRequestProperty("Content-Type", "application/json")
         }

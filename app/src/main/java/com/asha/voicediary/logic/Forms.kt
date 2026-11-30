@@ -103,6 +103,12 @@ object Forms {
         else -> emptySet()
     }
 
+    /** Patients this form can be about (e.g. PNC → mothers); everyone if none fit. */
+    fun eligible(form: Form, patients: List<Patient>): List<Patient> {
+        val kinds = kindsFor(form.id)
+        return patients.filter { kinds.isEmpty() || it.kind in kinds }.ifEmpty { patients }
+    }
+
     // ---------- Validation of what the LLM returned (trust boundary) ----------
     private val yesWords = setOf("yes", "true", "haan", "han", "ha", "हाँ", "हां", "y", "1")
     private val noWords = setOf("no", "false", "nahi", "nahin", "na", "नहीं", "n", "0")

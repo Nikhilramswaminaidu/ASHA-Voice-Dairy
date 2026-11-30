@@ -2,6 +2,8 @@ package com.asha.voicediary.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.time.LocalDate
@@ -28,7 +30,7 @@ data class Patient(
  * The single source of truth: one filled register form. Every register, the due list and the
  * incentive claim are views of this.
  * form: a form id from asha-forms.json. values: field id -> value (see logic/Forms.kt for the encoding).
- * status: PENDING (voice note waiting for internet / confirmation), SAVED (confirmed by voice).
+ * status: SAVED (confirmed). Visits waiting for internet or answers live in [PendingVisit] until she confirms.
  * danger: ids of fired danger rules. flags: required fields still missing after the questions.
  */
 @Entity
@@ -46,6 +48,28 @@ data class Visit(
     val flags: List<String> = emptyList(),
 )
 
+enum class PendingStatus { RECORDED, TRANSCRIBING, NEEDS_ANSWERS, FAILED, DONE }
+
+/**
+ * The offline queue: a visit she has spoken but not confirmed. Nothing here is in the register.
+ * audioPath "" = no recording (queued from a live visit, or already deleted). [transcribed] = transcript is final,
+ * not the rough offline one. extractedJson = Extraction.toJson(). State changes: logic/Pending.kt.
+ */
+@Entity
+data class PendingVisit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val audioPath: String = "",
+    val recordedAt: Long = System.currentTimeMillis(),
+    val durationSec: Int = 0,
+    val status: PendingStatus = PendingStatus.RECORDED,
+    val transcript: String = "",
+    val transcribed: Boolean = false,
+    val extractedJson: String = "",
+    val missingFields: List<String> = emptyList(),
+    val offlineAlertShown: Boolean = false,
+    val errorMessage: String = "",
+    val expiryWarnedAt: Long = 0,
+)
 
 class Converters {
     @TypeConverter fun fromList(l: List<String>) = l.joinToString("\u001F")
@@ -60,23 +84,51 @@ interface AppDao {
     @Query("SELECT * FROM Patient ORDER BY id") suspend fun patientsNow(): List<Patient>
     @Query("SELECT * FROM Visit ORDER BY day DESC, createdAt DESC") fun visits(): Flow<List<Visit>>
     @Query("SELECT * FROM Visit ORDER BY day DESC, createdAt DESC") suspend fun visitsNow(): List<Visit>
-    @Query("SELECT * FROM Visit WHERE status = 'PENDING' ORDER BY createdAt") suspend fun pending(): List<Visit>
+    @Query("SELECT * FROM PendingVisit WHERE status != 'DONE' ORDER BY recordedAt") fun pending(): Flow<List<PendingVisit>>
+    @Query("SELECT * FROM PendingVisit WHERE status != 'DONE' ORDER BY recordedAt") suspend fun pendingNow(): List<PendingVisit>
+    @Query("SELECT * FROM PendingVisit WHERE id = :id") suspend fun pendingById(id: Long): PendingVisit?
+    @Insert suspend fun insertPending(p: PendingVisit): Long
+    @Update suspend fun updatePending(p: PendingVisit)
+    @Query("DELETE FROM PendingVisit WHERE id = :id") suspend fun deletePending(id: Long)
+    @Query("UPDATE PendingVisit SET status = 'RECORDED' WHERE status = 'TRANSCRIBING'") suspend fun resetInterrupted()
+    @Query("UPDATE PendingVisit SET transcript = :text WHERE id = :id AND transcribed = 0") suspend fun setOfflineTranscript(id: Long, text: String)
+    @Query("UPDATE PendingVisit SET offlineAlertShown = 1 WHERE id = :id") suspend fun setAlertShown(id: Long)
+
+    /** Sync's result, unless she discarded or finished the visit meanwhile. Keeps an alert shown during the sync. */
+    @Transaction suspend fun finishSync(p: PendingVisit) {
+        val now = pendingById(p.id) ?: return
+        if (now.status == PendingStatus.TRANSCRIBING) updatePending(p.copy(offlineAlertShown = now.offlineAlertShown))
+    }
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(v: Visit): Long
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePatient(p: Patient): Long
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePatients(p: List<Patient>)
 }
 
-@Database(entities = [Patient::class, Visit::class], version = 3, exportSchema = false)
+@Database(entities = [Patient::class, Visit::class, PendingVisit::class], version = 4, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao
 
     companion object {
         @Volatile private var instance: AppDb? = null
+
+        /** Adds the PendingVisit queue and moves the old queue (Visit rows with status PENDING) into it. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `PendingVisit` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `audioPath` TEXT NOT NULL, " +
+                    "`recordedAt` INTEGER NOT NULL, `durationSec` INTEGER NOT NULL, `status` TEXT NOT NULL, `transcript` TEXT NOT NULL, " +
+                    "`transcribed` INTEGER NOT NULL, `extractedJson` TEXT NOT NULL, `missingFields` TEXT NOT NULL, " +
+                    "`offlineAlertShown` INTEGER NOT NULL, `errorMessage` TEXT NOT NULL, `expiryWarnedAt` INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO PendingVisit (audioPath, recordedAt, durationSec, status, transcript, transcribed, extractedJson, " +
+                    "missingFields, offlineAlertShown, errorMessage, expiryWarnedAt) SELECT COALESCE(audioPath, ''), createdAt, 0, 'RECORDED', " +
+                    "transcript, transcript != '', '', '', 0, '', 0 FROM Visit WHERE status = 'PENDING'")
+                db.execSQL("DELETE FROM Visit WHERE status = 'PENDING'")
+            }
+        }
         fun get(ctx: Context): AppDb = instance ?: synchronized(this) {
-            // ponytail: demo app, a schema change wipes and re-seeds; write real migrations before field use.
+            // Versions 1-2 were never used in the field; every later change needs a migration so nothing is wiped.
             instance ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "asha.db")
-                .fallbackToDestructiveMigration(dropAllTables = true).build()
+                .addMigrations(MIGRATION_3_4).fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2).build()
                 .also { instance = it }
         }
     }

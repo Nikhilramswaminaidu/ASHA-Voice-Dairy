@@ -4,6 +4,7 @@ import com.asha.voicediary.BuildConfig
 import com.asha.voicediary.data.Patient
 import com.asha.voicediary.logic.Forms
 import com.asha.voicediary.logic.Rules
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -12,7 +13,20 @@ data class Extraction(
     val form: String, val values: Map<String, String>, val heardName: String,
     val candidateIds: List<Long>, val unclear: String, val raw: String = "",
     val unknown: Set<String> = emptySet(), // fields she said she does not know: left blank and not asked again
-)
+) {
+    /** For the offline queue. Only validated values: the model's raw JSON is never stored. */
+    fun toJson(): String = JSONObject().put("form", form).put("values", JSONObject(values)).put("heardName", heardName)
+        .put("candidateIds", JSONArray(candidateIds)).put("unclear", unclear).put("unknown", JSONArray(unknown)).toString()
+
+    companion object {
+        fun fromJson(s: String): Extraction? = if (s.isBlank()) null else JSONObject(s).let { o ->
+            val v = o.getJSONObject("values")
+            val ids = o.getJSONArray("candidateIds"); val unk = o.getJSONArray("unknown")
+            Extraction(o.getString("form"), v.keys().asSequence().associateWith { v.getString(it) }, o.getString("heardName"),
+                List(ids.length()) { ids.getLong(it) }, o.getString("unclear"), unknown = List(unk.length()) { unk.getString(it) }.toSet())
+        }
+    }
+}
 
 /** One AI provider that turns Hinglish speech into values for one official register form (asha-forms.json). */
 interface VisitExtractor {
@@ -41,10 +55,11 @@ object Ai {
     /**
      * First extraction ([form] = null), an answer to a question, or a spoken correction.
      * Returns the merged values (existing + new) for the form, validated in code.
+     * [today] = the day she spoke, so "kal" in a recording finished later still means the right date.
      */
-    suspend fun update(form: String?, current: Map<String, String>, speech: String, patients: List<Patient>): Extraction {
+    suspend fun update(form: String?, current: Map<String, String>, speech: String, patients: List<Patient>, today: LocalDate = LocalDate.now()): Extraction {
         val user = buildString {
-            appendLine("Today: ${LocalDate.now()}")
+            appendLine("Today: $today")
             appendLine("PATIENT LIST (id: name, family, kind):")
             patients.forEach { appendLine("${it.id}: ${it.name}, ${it.family}, ${it.kind}") }
             if (form != null) appendLine("CURRENT FORM: $form\nCURRENT VALUES: ${JSONObject(current)}")

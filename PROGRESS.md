@@ -38,6 +38,8 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Home page (30 Nov): the read-aloud demo sentence is removed from the website.
 
+- Offline "record now, finish later" (30 Nov, Android only): no internet -> `Speech.recordOffline` (m4a in filesDir/pending_audio) -> `PendingVisit` row (DB v4, migration moves the old PENDING visits; nothing wiped). Offline Hindi transcript is made from the saved file after she stops (Android 13+; a live recognizer beside the recorder would silence it) -> `OfflineDangerCheck` -> "possible danger" alert. `SyncWorker` transcribes (Sarvam / Gemini audio / offline text) and fills; `PendingScreens.kt` = "अधूरी विज़िट" list + finish screen. State rules in `logic/Pending.kt`, tests in `PendingTest`. "Simulate offline" is a switch in the Home debug panel (there is no settings screen). Migration checked on a copy of the phone's real database; live Gemini m4a checked from the PC. Debug APK installed 30 Nov; **the on-phone walk-through is not done yet.**
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).

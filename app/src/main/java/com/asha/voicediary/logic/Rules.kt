@@ -181,6 +181,18 @@ object Rules {
         return if (first.isBlank()) patients else patients.filter { matchPatients(first, listOf(it)).isNotEmpty() }
     }
 
+    /**
+     * Who a visit can be about. Tries the AI's heard name, then her whole first sentence (so a name she already said is
+     * never asked again), each against patients who fit the form and then the whole village; then the AI's guesses.
+     */
+    fun candidates(heard: String, candidateIds: List<Long>, form: Form, transcript: String, patients: List<Patient>): List<Patient> {
+        val village = firstNameFits(heard, patients)
+        val pool = firstNameFits(heard, Forms.eligible(form, patients))
+        return listOf(heard, transcript).filter { it.isNotBlank() }.firstNotNullOfOrNull { t ->
+            matchPatients(t, pool).ifEmpty { matchPatients(t, village) }.ifEmpty { null }
+        } ?: village.filter { it.id in candidateIds }
+    }
+
     // ---------- Yes / no / commands ----------
     // Hindi vowel signs are Unicode marks (\p{M}), not letters: keep them, or "हाँ" becomes "ह" and "सही" becomes "सह".
     private fun norm(t: String) = " " + t.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim() + " "

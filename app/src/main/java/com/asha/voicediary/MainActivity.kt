@@ -103,6 +103,11 @@ class MainActivity : ComponentActivity() {
         setContent { AshaTheme(darkTheme = false) { AppUi(vm, this) } }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.onOpen()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
@@ -112,7 +117,8 @@ class MainActivity : ComponentActivity() {
         if (i == null) return
         if (i.getBooleanExtra(Workers.EXTRA_READ_PLAN, false)) vm.readPlan()
         if (i.getBooleanExtra(Workers.EXTRA_START_MIC, false)) mic()
-        i.removeExtra(Workers.EXTRA_READ_PLAN); i.removeExtra(Workers.EXTRA_START_MIC)
+        if (i.getBooleanExtra(Workers.EXTRA_OPEN_PENDING, false)) vm.go(Screen.PendingList)
+        i.removeExtra(Workers.EXTRA_OPEN_PENDING); i.removeExtra(Workers.EXTRA_READ_PLAN); i.removeExtra(Workers.EXTRA_START_MIC)
     }
 }
 
@@ -209,7 +215,7 @@ fun patientStatus(p: Patient): String {
 @Composable
 fun AppUi(vm: AppVm, act: MainActivity) {
     val screen by vm.screen.collectAsState()
-    BackHandler(enabled = screen != Screen.Home) { vm.go(Screen.Home) }
+    BackHandler(enabled = screen != Screen.Home) { vm.go(if (screen is Screen.Finish) Screen.PendingList else Screen.Home) }
     when (val s = screen) {
         Screen.Home -> Home(vm, act)
         Screen.Patients -> PatientsScreen(vm)
@@ -219,6 +225,8 @@ fun AppUi(vm: AppVm, act: MainActivity) {
         Screen.Plan -> PlanScreen(vm)
         Screen.Money -> MoneyScreen(vm)
         Screen.Alerts -> AlertsScreen(vm)
+        Screen.PendingList -> PendingListScreen(vm)
+        is Screen.Finish -> FinishScreen(vm, s)
         is Screen.Danger -> DangerScreen(vm, act, s)
     }
 }
@@ -231,7 +239,10 @@ fun Home(vm: AppVm, act: MainActivity) {
     val caption by vm.caption.collectAsState()
     val visits by vm.visits.collectAsState()
     val patients by vm.patients.collectAsState()
-    val pending = visits.filter { it.status == "PENDING" }
+    val captionEn by vm.captionEn.collectAsState()
+    val pending by vm.pending.collectAsState()
+    val tip by vm.offlineTip.collectAsState()
+    if (tip) OfflineTip { vm.offlineTip.value = false }
     val due = remember(patients, visits) { Rules.dueList(patients, visits) }
     val money = remember(visits, patients) { Rules.claim(visits, patients).sumOf { it.amount } }
     val alerts = visits.count { v -> v.status == "SAVED" && v.danger.any { Forms.rules[it]?.refer == true } && v.day >= LocalDate.now().toEpochDay() - 30 }
@@ -303,7 +314,7 @@ fun Home(vm: AppVm, act: MainActivity) {
                 Stage.Idle -> "माइक दबाइए और बोलिए" to "Tap the mic and describe the visit"
                 Stage.Listening -> (partial.ifBlank { "बोलिए… सुन रही हूँ" }) to "Listening — tap again to stop"
                 Stage.Thinking -> "समझ रही हूँ…" to "Understanding your visit"
-                Stage.Speaking -> caption to "Speaking"
+                Stage.Speaking -> caption to captionEn
                 Stage.Saved -> "सेव हो गया" to "Saved"
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -316,9 +327,7 @@ fun Home(vm: AppVm, act: MainActivity) {
 
         Spacer(Modifier.height(12.dp))
         if (pending.isNotEmpty()) {
-            BigButton("🔄", "सिंक बाकी: ${pending.size}", "Sync pending — tap to confirm by voice", bg = C.AccentSoft, modifier = Modifier.fillMaxWidth()) {
-                vm.confirmPending(pending.first())
-            }
+            BigButton("📝", "अधूरी विज़िट", "Visits to finish", bg = C.AccentSoft, modifier = Modifier.fillMaxWidth(), badge = "${pending.size}") { vm.go(Screen.PendingList) }
             Spacer(Modifier.height(10.dp))
         }
         // Today's plan is the daily driver: full width. The rest sit in a 2×2 grid.
@@ -354,6 +363,11 @@ fun DebugPanel(vm: AppVm) {
         Text("heard: ${d.transcript.ifBlank { "—" }}", style = mono)
         Text("ai json: ${d.json.ifBlank { "—" }}", style = mono, maxLines = 12)
         Spacer(Modifier.height(8.dp))
+        val offline by vm.simulateOffline.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(offline, { vm.setSimulateOffline(it) })
+            Text("  Simulate offline", style = T.Body)
+        }
         Button(onClick = { vm.runTestSentences() }, enabled = !running) {
             Text(if (running) "Running… ${results.size}/10" else "Run test sentences")
         }
@@ -415,7 +429,6 @@ fun VisitCard(v: Visit, p: Patient?, onClick: () -> Unit) {
             if (s.isNotBlank()) Text(s, style = T.Body.copy(fontSize = 16.sp, lineHeight = 24.sp), color = C.InkSoft, maxLines = 3)
         } else if (v.transcript.isNotBlank()) Text("“${v.transcript}”", style = T.Body, color = C.InkSoft, maxLines = 3)
         val pills = buildList {
-            if (v.status == "PENDING") add(Triple("🔄 सिंक बाकी / pending", C.Accent, C.AccentSoft))
             if (refer) add(Triple("⚠️ खतरा / refer", C.Danger, C.DangerSoft))
             if (fired.any { !it.refer }) add(Triple("💬 सलाह / advice", C.Accent, C.AccentSoft))
             if (v.flags.isNotEmpty()) add(Triple("❓ ${v.flags.size} बाकी / missing", C.Accent, C.AccentSoft))
@@ -499,10 +512,15 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
     val patients by vm.patients.collectAsState()
     val old = s.visitId?.let { id -> visits.firstOrNull { it.id == id } }
     if (s.visitId != null && old == null) return
+    val pendings by vm.pending.collectAsState()
+    val pend = s.pendingId?.let { id -> pendings.firstOrNull { it.id == id } }
+    if (s.pendingId != null && pend == null) return
+    val px = remember { pend?.let { com.asha.voicediary.ai.Extraction.fromJson(it.extractedJson) } }
     val locked = old?.status == "SAVED" // a saved visit keeps its form and patient
-    var formId by remember { mutableStateOf(old?.form?.ifBlank { null }) }
-    var patientId by remember { mutableStateOf(old?.patientId) }
-    val values = remember { mutableStateMapOf<String, String>().apply { old?.values?.let(::putAll) } }
+    var formId by remember { mutableStateOf(old?.form?.ifBlank { null } ?: px?.form) }
+    var patientId by remember { mutableStateOf(old?.patientId ?: px?.let { vm.pendingPatients(pend!!, it).singleOrNull()?.id }) }
+    val values = remember { mutableStateMapOf<String, String>().apply { (old?.values ?: px?.values)?.let(::putAll) } }
+    val day = old?.day ?: pend?.let { com.asha.voicediary.logic.Pending.day(it).toEpochDay() } ?: LocalDate.now().toEpochDay()
     val form = formId?.let(Forms::form)
     val patient = patients.firstOrNull { it.id == patientId }
     val needsPatient = form != null && form.id != "pregnancy_registration"
@@ -527,6 +545,7 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
         BigButton(if (stage == Stage.Listening) "⏹️" else "🎤", micHi, micEn, bg = if (stage == Stage.Listening) C.PrimaryDeep else Brand, fg = Color.White,
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) { speak() }
         LazyColumn(Modifier.weight(1f)) {
+            if (pend != null) item { AudioPlayer(pend) }
             if (!locked) item {
                 Text("कौन सा फॉर्म? / Which form?", style = T.Caption, modifier = Modifier.padding(top = 4.dp))
                 Chips(Forms.all.map { it.id }, setOfNotNull(formId), { "${Forms.icon(it)} ${Forms.shortHi(it)}" }) {
@@ -541,7 +560,7 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
                 if (form != null) HorizontalDivider(color = C.Line, modifier = Modifier.padding(top = 10.dp))
             }
             if (form != null) {
-                val all = values + Forms.computed(form.id, values, patient, old?.day ?: LocalDate.now().toEpochDay())
+                val all = values + Forms.computed(form.id, values, patient, day)
                 items(form.fields.filter { it.asked && Forms.askWhenOk(it, all) }, key = { it.id }) { f ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Text((if (Forms.important(form, f)) "❓ " else "") + f.label, style = T.Caption)
@@ -553,7 +572,7 @@ fun EditFormScreen(vm: AppVm, s: Screen.EditForm) {
         }
         if (form != null) BigButton("💾", "सेव करें", "Save", bg = C.Success, fg = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             if (needsPatient && patientId == null) vm.sayOnce("Pehle mahila ya bachche ka naam chuniye.")
-            else vm.saveManual(old, form.id, patientId, values.toMap())
+            else vm.saveManual(old, form.id, patientId, values.toMap(), pend)
         }
     }
 }
@@ -711,14 +730,14 @@ fun DangerScreen(vm: AppVm, act: MainActivity, s: Screen.Danger) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("⚠️", fontSize = 90.sp)
-        Text("खतरे का संकेत!", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Danger sign — ${s.name}", fontSize = 16.sp, color = Color.White)
+        Text(if (s.possible) "खतरे का संकेत हो सकता है" else "खतरे का संकेत!", fontSize = 36.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+        Text(if (s.possible) "Possible danger sign" else "Danger sign — ${s.name}", fontSize = 16.sp, color = Color.White)
         Spacer(Modifier.height(12.dp))
         s.reasons.forEach { Text("• $it", style = T.Body.copy(fontSize = 20.sp, lineHeight = 30.sp), color = Color.White, modifier = Modifier.padding(vertical = 4.dp)) }
         Spacer(Modifier.height(12.dp))
-        Text(if (s.urgent) "तुरंत 108 बुलाएँ।" else "आज ही ANM दीदी को बताएँ या अस्पताल भेजें।",
+        Text(if (s.possible) "ANM को बताएँ / 108 कॉल करें" else if (s.urgent) "तुरंत 108 बुलाएँ।" else "आज ही ANM दीदी को बताएँ या अस्पताल भेजें।",
             fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(if (s.urgent) "Call 108 now. This app does not diagnose." else "Refer today. This app does not diagnose.",
+        Text(if (s.possible) "Tell the ANM or call 108. Full check runs when internet returns. This app does not diagnose." else if (s.urgent) "Call 108 now. This app does not diagnose." else "Refer today. This app does not diagnose.",
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
         Spacer(Modifier.height(20.dp))
         // Urgent: the ambulance button comes first.
