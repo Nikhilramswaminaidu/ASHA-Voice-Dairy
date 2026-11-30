@@ -123,7 +123,7 @@ object SentenceRunner {
         var patient: Patient? = null
         if (c.patient != null) {
             val kinds = Forms.kindsFor(form.id)
-            val eligible = pool.filter { kinds.isEmpty() || it.kind in kinds }.ifEmpty { pool }
+            val eligible = Rules.firstNameFits(x.heardName, pool.filter { kinds.isEmpty() || it.kind in kinds }.ifEmpty { pool })
             val options = Rules.matchPatients(x.heardName, eligible).ifEmpty { eligible.filter { it.id in x.candidateIds } }
             patient = options.singleOrNull()
             if (patient?.name != c.patient) bad += "patient ${options.joinToString("/") { it.name }.ifBlank { "none" }} (heard \"${x.heardName}\"), expected ${c.patient}"

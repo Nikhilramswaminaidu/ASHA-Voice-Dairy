@@ -118,6 +118,16 @@ class RulesTest {
         assertEquals("", Rules.nameOnly("ghar gayi thi"))
     }
 
+    @Test fun surnameAloneIsNotAMatch() {
+        fun named(heard: String) = Rules.matchPatients(heard, Rules.firstNameFits(heard, all))
+        assertTrue(named("Priya Kumari").isEmpty())
+        assertTrue(named("प्रिया कुमारी").isEmpty())
+        assertEquals(listOf(sunitaD), named("सुनीता देवी"))
+        assertEquals(listOf(raju), named("Raju"))
+        assertEquals(all, Rules.firstNameFits("", all)) // no name heard: nothing ruled out
+        assertEquals(listOf(sunitaK), Rules.matchPatients("Kumari", listOf(sunitaD, sunitaK))) // "Devi ya Kumari?" -> surname answer works
+    }
+
     @Test fun skipWords() {
         assertEquals(Rules.Skip.ONE, Rules.skip("छोड़ो"))       // छोड़ो, precomposed ड़
         assertEquals(Rules.Skip.ONE, Rules.skip("छोड़ दो")) // छोड़ दो, ड + nukta

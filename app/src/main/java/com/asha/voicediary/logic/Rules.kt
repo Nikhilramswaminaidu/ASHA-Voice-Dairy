@@ -175,6 +175,12 @@ object Rules {
         return scored.filter { it.second == best }.map { it.first }
     }
 
+    /** Patients the first word of the heard name fits: "Priya Kumari" is not "Sunita Kumari" just by surname. */
+    fun firstNameFits(heard: String, patients: List<Patient>): List<Patient> {
+        val first = nameOnly(heard).substringBefore(' ')
+        return if (first.isBlank()) patients else patients.filter { matchPatients(first, listOf(it)).isNotEmpty() }
+    }
+
     // ---------- Yes / no / commands ----------
     // Hindi vowel signs are Unicode marks (\p{M}), not letters: keep them, or "हाँ" becomes "ह" and "सही" becomes "सह".
     private fun norm(t: String) = " " + t.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim() + " "

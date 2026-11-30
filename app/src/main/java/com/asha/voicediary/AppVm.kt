@@ -216,10 +216,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
      * A name that is in nobody's list is offered as a new patient (created only when the visit is saved).
      */
     private suspend fun resolvePatient(heard: String, candidateIds: List<Long>, form: Form, transcript: String = ""): Patient? {
-        val pool = eligible(form)
+        val village = Rules.firstNameFits(heard, patients.value)
+        val pool = Rules.firstNameFits(heard, eligible(form))
         var options = listOf(heard, transcript).filter { it.isNotBlank() }.firstNotNullOfOrNull { t ->
-            Rules.matchPatients(t, pool).ifEmpty { Rules.matchPatients(t, patients.value) }.ifEmpty { null }
-        } ?: patients.value.filter { it.id in candidateIds }
+            Rules.matchPatients(t, pool).ifEmpty { Rules.matchPatients(t, village) }.ifEmpty { null }
+        } ?: village.filter { it.id in candidateIds }
         if (options.size > 1) {
             say(options.take(3).joinToString(" ya ") { it.fullName } + "?")
             options = Rules.matchPatients(hearText(), options.take(3))
@@ -303,7 +304,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 val form = Forms.form(x.form)
                 // Keep a patient she already picked; otherwise one clear phonetic match from what she said.
                 val pid = patientId ?: (if (form.id == "pregnancy_registration") null
-                    else listOf(x.heardName, text).firstNotNullOfOrNull { t -> Rules.matchPatients(t, eligible(form)).singleOrNull() }?.id)
+                    else listOf(x.heardName, text).firstNotNullOfOrNull { t -> Rules.matchPatients(t, Rules.firstNameFits(x.heardName, eligible(form))).singleOrNull() }?.id)
                 onResult(Dictation(form.id, x.values, pid))
                 val changed = x.values.count { (k, v) -> current[k] != v }
                 say(if (changed == 0) "Koi nayi jaankari nahi mili. Phir se boliye." else "$changed jaankari bhar di. Dekh kar save dabaiye.")
