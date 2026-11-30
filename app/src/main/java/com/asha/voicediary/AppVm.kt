@@ -152,7 +152,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val form = Forms.form(x.form)
 
         suspend fun apply(speechText: String) {
-            runCatching { Ai.update(form.id, x.values, speechText, patients.value) }.getOrNull()?.let { x = x.copy(values = it.values) }
+            runCatching { Ai.update(form.id, x.values, speechText, patients.value) }.getOrNull()?.let { x = x.copy(values = it.values, unknown = x.unknown + it.unknown) }
         }
 
         // Ask to repeat only the garbled part.
@@ -177,7 +177,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val asked = mutableSetOf<String>()
         while (true) {
             val all = x.values + Forms.computed(form.id, x.values, patient, draft.day)
-            val f = Forms.toAsk(form, all).firstOrNull { it.id !in asked } ?: break
+            val f = Forms.toAsk(form, all).firstOrNull { it.id !in asked && it.id !in x.unknown } ?: break
             asked += f.id
             say(f.askHi)
             val ans = hearText()
@@ -306,7 +306,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 val pid = patientId ?: (if (form.id == "pregnancy_registration") null
                     else listOf(x.heardName, text).firstNotNullOfOrNull { t -> Rules.matchPatients(t, Rules.firstNameFits(x.heardName, eligible(form))).singleOrNull() }?.id)
                 onResult(Dictation(form.id, x.values, pid))
-                val changed = x.values.count { (k, v) -> current[k] != v }
+                val changed = (x.values.keys + current.keys).count { current[it] != x.values[it] }
                 say(if (changed == 0) "Koi nayi jaankari nahi mili. Phir se boliye." else "$changed jaankari bhar di. Dekh kar save dabaiye.")
             } finally { stage.value = Stage.Idle }
         }

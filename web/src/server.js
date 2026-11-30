@@ -48,6 +48,11 @@ Values (one entry per field she clearly said or that follows directly from what 
 - date: YYYY-MM-DD; resolve "kal" / "parso" / "das din pehle" from Today. phone: the digits said.
 - Never fill computed fields; they are not listed. Never record HIV status, even if said.
 - Do not invent values. If she didn't say it, leave the field out.
+- "pata nahi" / "maloom nahi" / "yaad nahi" about a field means its value is exactly "unknown", and it is about that
+  field only. It is never "no", "none", "absent", "normal" or "not_done". Examples:
+  "albumin ka pata nahi" -> urine_albumin "unknown"; "peshab ki jaanch ka pata nahi" -> urine_albumin "unknown";
+  "albumin test nahi hua, pata nahi" -> urine_albumin "unknown"; "albumin test nahi hua" -> urine_albumin "not_done";
+  "judwa ka pata nahi" -> twins "unknown". Symptoms not mentioned at all -> leave symptoms out, not "none".
 
 Other output:
 - patient_name_heard: ALWAYS the person's name if she says one anywhere in the speech, as she said it
@@ -109,13 +114,7 @@ async function anthropic(user) {
 function parseAi(raw, form, current) {
   const o = JSON.parse(raw);
   const spec = Forms.form(form || o.form_id);
-  const fresh = {};
-  for (const e of o.values ?? []) {
-    const f = spec.fields.find(x => x.id === e.field && Forms.asked(x));
-    const c = f && Forms.clean(f, e.value);
-    if (c != null) fresh[f.id] = c;
-  }
-  return { form: spec.id, values: { ...current, ...fresh }, heardName: o.patient_name_heard ?? '',
+  return { form: spec.id, ...Forms.mergeAi(spec.id, o.values ?? [], current), heardName: o.patient_name_heard ?? '',
     candidateIds: o.patient_ids ?? [], unclear: o.unclear_part ?? '' };
 }
 

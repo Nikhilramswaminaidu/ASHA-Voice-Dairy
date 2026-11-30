@@ -53,6 +53,19 @@ export function clean(f, raw) {
   }
 }
 
+/** Ai.kt Prompt.parse: AI values on top of [current], each validated; "unknown" blanks the field (not asked again). */
+export function mergeAi(formId, entries, current) {
+  const unknown = entries.filter(e => String(e.value).trim().toLowerCase() === 'unknown').map(e => e.field);
+  const values = { ...current };
+  for (const e of entries) {
+    const f = form(formId).fields.find(x => x.id === e.field && asked(x));
+    const c = f && !unknown.includes(f.id) ? clean(f, e.value) : null;
+    if (c != null) values[f.id] = c;
+  }
+  for (const id of unknown) delete values[id];
+  return { values, unknown };
+}
+
 // ---------- Computed fields (never asked). Days are epoch days. ----------
 const hbycMonths = [3, 6, 9, 12, 15];
 const iso = d => new Date(d * 864e5).toISOString().slice(0, 10);
@@ -203,8 +216,8 @@ export const isYes = t => !isNo(t) && yesWords.some(w => norm(t).includes(w));
 
 // ---------- Skipping a question, voice commands (Rules.skip / Rules.command) ----------
 const skipAll = ['sab chhod', 'sab chod', 'baaki chhod', 'baki chhod', ' bas ', 'save kar', 'सब छोड', 'बाकी छोड', ' बस ', 'सेव कर'];
-const skipOne = ['silent', 'साइलेंट', 'skip', 'chhod', 'chod', 'pata nahi', 'nahi pata', 'nahin pata', 'maloom nahi', 'malum nahi',
-  'next', 'aage', 'baad me', 'छोड', 'स्किप', 'पता नहीं', 'नहीं पता', 'मालूम नहीं', 'आगे', 'बाद में', 'नेक्स्ट'];
+const skipOne = ['silent', 'साइलेंट', 'skip', 'chhod', 'chod', 'pata nahi', 'nahi pata', 'nahin pata', 'maloom nahi', 'malum nahi', 'pata hi nahi', 'nahi maloom', 'nahi malum', 'yaad nahi', 'nahi yaad', 'don t know', 'dont know', 'no idea', 'not sure',
+  'next', 'aage', 'baad me', 'छोड', 'स्किप', 'पता नही', 'पता ही नही', 'नही पता', 'नहीं पता', 'मालूम नही', 'नही मालूम', 'नहीं मालूम', 'याद नही', 'नही याद', 'नहीं याद', 'डोंट नो', 'डोन्ट नो', 'नो आइडिया', 'आगे', 'बाद में', 'नेक्स्ट'];
 /** 'all' = skip the rest, 'one' = skip this question, null = an answer. */
 export function skip(t) {
   const n = norm(t.normalize('NFD').replace(/़/g, '').normalize('NFC'));

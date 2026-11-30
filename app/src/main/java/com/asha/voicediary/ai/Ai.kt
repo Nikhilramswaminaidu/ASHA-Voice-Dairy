@@ -11,6 +11,7 @@ import java.time.LocalDate
 data class Extraction(
     val form: String, val values: Map<String, String>, val heardName: String,
     val candidateIds: List<Long>, val unclear: String, val raw: String = "",
+    val unknown: Set<String> = emptySet(), // fields she said she does not know: left blank and not asked again
 )
 
 /** One AI provider that turns Hinglish speech into values for one official register form (asha-forms.json). */
@@ -88,6 +89,11 @@ object Prompt {
         - date: YYYY-MM-DD; resolve "kal" / "parso" / "das din pehle" from Today. phone: the digits said.
         - Never fill computed fields; they are not listed. Never record HIV status, even if said.
         - Do not invent values. If she didn't say it, leave the field out.
+        - "pata nahi" / "maloom nahi" / "yaad nahi" about a field means its value is exactly "unknown", and it is about that
+          field only. It is never "no", "none", "absent", "normal" or "not_done". Examples:
+          "albumin ka pata nahi" -> urine_albumin "unknown"; "peshab ki jaanch ka pata nahi" -> urine_albumin "unknown";
+          "albumin test nahi hua, pata nahi" -> urine_albumin "unknown"; "albumin test nahi hua" -> urine_albumin "not_done";
+          "judwa ka pata nahi" -> twins "unknown". Symptoms not mentioned at all -> leave symptoms out, not "none".
 
         Other output:
         - patient_name_heard: ALWAYS the person's name if she says one anywhere in the speech, as she said it
@@ -142,8 +148,10 @@ object Prompt {
         val o = JSONObject(raw)
         val spec = Forms.form(form ?: o.getString("form_id"))
         val arr = o.getJSONArray("values")
-        val fresh = List(arr.length()) { arr.getJSONObject(it) }.mapNotNull { e ->
-            val f = spec.field(e.optString("field"))?.takeIf { it.asked } ?: return@mapNotNull null
+        val entries = List(arr.length()) { arr.getJSONObject(it) }
+        val unknown = entries.filter { it.optString("value").trim().equals("unknown", true) }.map { it.optString("field") }.toSet()
+        val fresh = entries.mapNotNull { e ->
+            val f = spec.field(e.optString("field"))?.takeIf { it.asked && it.id !in unknown } ?: return@mapNotNull null
             Forms.clean(f, e.optString("value"))?.let { f.id to it }
         }.toMap()
         val heardName = o.optString("patient_name_heard")
@@ -152,11 +160,12 @@ object Prompt {
             ?.let { f -> Forms.clean(f, Rules.nameOnly(heardName))?.let { mapOf(f.id to it) } }.orEmpty()
         return Extraction(
             form = spec.id,
-            values = current + fresh + nameFix,
+            values = current - unknown + fresh + nameFix,
             heardName = heardName,
             candidateIds = o.optJSONArray("patient_ids")?.let { a -> List(a.length()) { a.optLong(it) } } ?: emptyList(),
             unclear = o.optString("unclear_part"),
             raw = raw,
+            unknown = unknown,
         )
     }
 }

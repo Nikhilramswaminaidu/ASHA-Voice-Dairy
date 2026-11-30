@@ -73,6 +73,19 @@ expect(Forms.nameOnly('काजल के घर गई थी') === 'काज
 expect(!Forms.firstNameFits('Priya Kumari', village.find(p => p.name === 'Sunita Kumari')) &&
   Forms.firstNameFits('सुनीता देवी', village.find(p => p.name === 'Sunita Devi')), 'surname alone is not a match');
 expect(Forms.skip('छोड़ो') === 'one' && Forms.skip('sab chhodo') === 'all' && Forms.skip('58 kilo') === null, 'skip words');
+for (const a of ['पता नहीं है', 'पता नही है', 'मुझे नहीं पता', 'टेस्ट नहीं हुआ तो पता नहीं', 'मालूम नही', 'याद नहीं', 'yaad nahi', "I don't know", 'आई डोंट नो', 'kuch pata hi nahi'])
+  expect(Forms.skip(a) === 'one', `"${a}" leaves the answer blank`);
+for (const a of ['नहीं', 'कुछ नहीं', 'जाँच नहीं हुई', 'नहीं, सूजन नहीं है']) expect(Forms.skip(a) === null, `"${a}" is an answer, not a skip`);
+// The built-in parser must never read the question's own words as the answer.
+for (const id of ['anc_visit', 'pnc_hbnc_visit', 'hbyc_visit']) for (const f of Forms.toAsk(id, { weeks_pregnant: '30' })) {
+  const v = parse(`Sawal (${f.id}): ${f.ask_hi}\nJawab: पता नही है`, { form: id, asking: f.id }).values;
+  expect(!Object.keys(v).length, `built-in parser: unknown ${id}.${f.id} stays blank, got ${JSON.stringify(v)}`);
+}
+expect(parse('Sawal (symptoms): सूजन या सिरदर्द?\nJawab: सूजन है', { form: 'anc_visit', asking: 'symptoms' }).values.symptoms === 'swelling_hands_face', 'built-in parser still reads the answer');
+const spoken = parse('वजन 55 किलो बच्चे के हिलने का पता नहीं', { form: 'anc_visit' }).values;
+expect(spoken.weight_kg === '55' && !('foetal_movement' in spoken), 'unknown inside a sentence stays blank: ' + JSON.stringify(spoken));
+const mg = Forms.mergeAi('anc_visit', [{ field: 'urine_albumin', value: 'unknown' }, { field: 'twins', value: 'Unknown' }, { field: 'weight_kg', value: '55' }], { urine_albumin: 'absent', hb_gm: '9' });
+expect(JSON.stringify(mg) === JSON.stringify({ values: { hb_gm: '9', weight_kg: '55' }, unknown: ['urine_albumin', 'twins'] }), 'AI "unknown" blanks the field: ' + JSON.stringify(mg));
 expect(Forms.command('aaj kiske ghar jaana hai') === 'plan' && Forms.command('kitna paisa bana') === 'money', 'voice commands');
 const deliv = { id: 99, patientId: 12, day: t, createdAt: t * 864e5, form: 'delivery_outcome', values: { delivery_place: 'phc' }, danger: [] };
 const jsy = vs => claim(vs, village, t).find(l => l.type === 'jsy').amount;

@@ -1,7 +1,7 @@
 // Rule-based extraction used when no AI key is set or the AI call fails ("provider": "fallback").
 // Handles Roman Hindi (demo buttons, typed text) and Devanagari (Chrome hi-IN speech) by romanizing first.
 // ponytail: keyword rules for the demo forms only; the AI path covers free speech properly.
-import { form as getForm, asked, clean, romanize, matchPatients, kindsFor, formForKind, isYes, isNo } from './forms.js';
+import { form as getForm, asked, clean, romanize, matchPatients, kindsFor, formForKind, isYes, isNo, skip } from './forms.js';
 
 // Light spelling normalisation so "wazan" / "वज़न" / "wajan", "teen" / "तीन" compare equal.
 const nw = w => w.toLowerCase().replace(/w/g, 'v').replace(/ee/g, 'i').replace(/aa/g, 'a').replace(/oo/g, 'u')
@@ -98,7 +98,10 @@ function answer(f, text, t) {
  * just asked about, [patients] = the demo village from the browser.
  */
 export function parse(text, { form = null, current = {}, asking = null, patients = [] } = {}) {
-  const t = normalise(text);
+  text = text.replace(/^[\s\S]*\nJawab: |^(?:Dobara bola|Sudhaar) \([^)]*\): /, ''); // her words only, not our question
+  const dontKnow = skip(text) === 'one';
+  // ponytail: drops the two words before "pata nahi" ("hilne ka pata nahi"); the AI path understands whole clauses.
+  const t = normalise(text).replace(/(?:(?!\d)\S+ ){0,2}(?:pata?|malum|yad) (?:hi )?nahin?(?= )/g, '');
   let formId = form, candidateIds = [];
   if (!formId) {
     if (said(t, alt(['register', 'registration', 'panjikaran', 'naya']))) formId = 'pregnancy_registration';
@@ -115,7 +118,7 @@ export function parse(text, { form = null, current = {}, asking = null, patients
   const spec = getForm(formId);
   const raw = rules(formId, t);
   const f = asking && spec.fields.find(x => x.id === asking);
-  if (f && raw[f.id] == null) raw[f.id] = answer(f, text, t);
+  if (f && raw[f.id] == null && !dontKnow) raw[f.id] = answer(f, text, t);
   const fresh = {};
   for (const x of spec.fields.filter(asked)) {
     const c = raw[x.id] == null ? null : clean(x, raw[x.id]);

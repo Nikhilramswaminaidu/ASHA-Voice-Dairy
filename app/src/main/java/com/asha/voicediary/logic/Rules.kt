@@ -193,8 +193,8 @@ object Rules {
     // ---------- Skipping a question ----------
     enum class Skip { ONE, ALL }
     private val skipAll = listOf("sab chhod", "sab chod", "baaki chhod", "baki chhod", " bas ", "save kar", "सब छोड", "बाकी छोड", "बाक़ी छोड", " बस ", "सेव कर")
-    private val skipOne = listOf("silent", "साइलेंट", "skip","chhod", "chod", "pata nahi", "nahi pata", "nahin pata", "maloom nahi", "malum nahi", "next", "aage", "baad me",
-        "छोड", "स्किप", "पता नहीं", "नहीं पता", "मालूम नहीं", "आगे", "बाद में", "नेक्स्ट")
+    private val skipOne = listOf("silent", "साइलेंट", "skip","chhod", "chod", "pata nahi", "nahi pata", "nahin pata", "maloom nahi", "malum nahi", "pata hi nahi", "nahi maloom", "nahi malum", "yaad nahi", "nahi yaad", "don t know", "dont know", "no idea", "not sure", "next", "aage", "baad me",
+        "छोड", "स्किप", "पता नही", "पता ही नही", "नही पता", "नहीं पता", "मालूम नही", "नही मालूम", "नहीं मालूम", "याद नही", "नही याद", "नहीं याद", "डोंट नो", "डोन्ट नो", "नो आइडिया", "आगे", "बाद में", "नेक्स्ट")
 
     /** "छोड़ो" / "pata nahi" → skip this question; "sab chhodo" / "bas" → skip the rest. Checked before the AI sees it. */
     fun skip(t: String): Skip? {

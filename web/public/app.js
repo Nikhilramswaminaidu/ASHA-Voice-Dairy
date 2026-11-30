@@ -58,7 +58,11 @@ async function extract(text, extra = {}) {
   if (!res.ok) throw new Error('extract ' + res.status);
   return res.json();
 }
-const update = async text => { s.values = (await extract(text, { form: s.form, current: s.values, asking: s.asking })).values; };
+const update = async text => {
+  const x = await extract(text, { form: s.form, current: s.values, asking: s.asking });
+  s.values = x.values;
+  x.unknown?.forEach(id => s.skipped.add(id)); // "pata nahi" = blank, not asked again
+};
 
 async function handle(text) {
   text = text.trim();
@@ -99,6 +103,7 @@ async function handle(text) {
 function onFirst(x, text) {
   if (!x.form) { s.pending = (s.pending + ' ' + text).trim(); return say('किसके घर गईं? नाम बोलिए।', 'Whose home did you visit? Say the name.'); }
   Object.assign(s, { form: x.form, values: x.values, transcript: (s.pending + ' ' + text).trim(), pending: '', heardName: x.heardName ?? '', candidateIds: x.candidateIds ?? [] });
+  x.unknown?.forEach(id => s.skipped.add(id));
   $('live').textContent += `   · ${F.icon[x.form]} ${F.shortHi[x.form]} · ${x.provider === 'fallback' ? 'built-in parser' : x.provider}`;
   if (x.unclear) { s.stage = 'unclear'; s.unclear = x.unclear; return say(`"${x.unclear}" साफ़ नहीं सुना। सिर्फ़ वह फिर से बोलिए।`, `Didn't catch "${x.unclear}". Say just that part again.`); }
   resolve();
@@ -521,7 +526,7 @@ async function dictate(text) {
         if (ed.patientId == null && x.heardName && !F.matchPatients(x.heardName, db.patients).length) ed.newName = F.nameOnly(x.heardName) || null; // a name nobody has
       }
     }
-    const changed = Object.entries(x.values).filter(([k, v]) => ed.values[k] !== v).length;
+    const changed = Object.keys({ ...ed.values, ...x.values }).filter(k => ed.values[k] !== x.values[k]).length;
     ed.values = x.values; ed.transcript = (ed.transcript + ' ' + text).trim();
     renderEditor();
     say(changed ? `${changed} जानकारी भर दी। देखकर सेव दबाइए।` : 'कोई नई जानकारी नहीं मिली। फिर से बोलिए।', changed ? `Filled ${changed} fields. Check them and tap Save.` : 'Nothing new found. Say it again.');
