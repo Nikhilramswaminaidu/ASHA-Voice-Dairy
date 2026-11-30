@@ -13,11 +13,7 @@ docker compose up --build
 Open **http://localhost:3000** in **Chrome or Edge** and allow the microphone. No API keys and no `.env` file are needed.
 
 1. Tap the big 🎤 and speak a visit in Hindi, then tap again to stop. No mic? Type in the box under it.
-2. Or tap a **Try a demo sentence** button:
-   - **🤰 ANC विज़िट**: a normal pregnancy check-up. The app reads it back; tap **✅ हाँ** (or say "haan") and it is saved.
-   - **⚖️ वज़न छूटा**: the weight is missing, so the app asks "उनका वज़न कितना था?". Say or type `58 kilo`, then confirm.
-   - **🚨 खतरा**: BP 160/110 with a severe headache and blurred vision. "Sunita" matches two women, so pick Sunita Devi, then confirm. A **red full-screen alert** appears with **108** and **ANM** call buttons.
-3. Open the tiles: **बाकी विज़िट** (visits due, most urgent first), **पैसा** (incentive claim computed from saved visits), **अलर्ट** and **रजिस्टर**. Saved visits survive a reload. **🔄 Reset demo village** starts over.
+2. Open the tiles: **बाकी विज़िट** (visits due, most urgent first), **पैसा** (incentive claim computed from saved visits), **अलर्ट** and **रजिस्टर**. Saved visits survive a reload. **🔄 Reset demo village** starts over.
 
 Stop it with `docker compose down`.
 

@@ -34,6 +34,10 @@ Snapshot tag: `checkpoint-1` (commit 3695ad0). Plan being executed: `D:\.gradle\
 
 - Asking back (30 Nov, web + Android, uncommitted): the voice loop asks every *important* missing field, not just required ones. Important = required, or read by a danger rule (derived from each rule's `condition` in asha-forms.json: `Forms.toAsk` / `F.toAsk`). ANC now also asks Hb, urine albumin, foetal movement (20+ wks), twins; PNC mother fever, foul discharge, urine times, breathing rate, cord, skin, cry; HBYC recent illness, breaths/min, MUAC; EC pregnancy test. Each asked once; "chhodo"/"bas" still skip. Hand-fill marks them ❓. Saved-visit "missing" flags stay required-only. Android unit tests + assembleDebug pass; not yet installed on the phone.
 
+- "Pata nahi" = blank (30 Nov, web + Android): more don't-know phrases in `skip`; the AI returns "unknown", which blanks the field (also removes an old value in a correction) and is not asked again. Only "test nahi hua" (without pata nahi) = not_done. Web backup parser (used on Gemini 429) no longer reads the question as the answer. Not yet installed on the phone.
+
+- Home page (30 Nov): the read-aloud demo sentence is removed from the website.
+
 ## Next
 1. User speaks the test sentences on the phone and reports failures (Checkpoint 1 follow-up).
 2. On "go": Phase 2 (phone screenshots, Reset demo village, Demo Mode, `DEMO-SCRIPT.md`, `scripts\record-demo.ps1`).
