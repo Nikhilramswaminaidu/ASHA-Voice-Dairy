@@ -78,11 +78,31 @@ export const earnedOn = (lines, day) => lines.reduce((s, l) => s + l.rupees * l.
 
 /** Money still to come from work already started: "Pooja Sharma — HBNC 2/6 visit -> ₹250". */
 export function upcoming(visits, patients) {
+  const anc = p => visits.filter(v => v.patientId === p.id && v.form === 'anc_visit' && (p.lmpDay == null || v.day >= p.lmpDay)).length;
   const n = (p, form) => visits.filter(v => v.patientId === p.id && v.form === form).length;
   return patients.flatMap(p => {
+    if (p.kind === 'PREG') return [{ patient: p, what: 'JSY', done: Math.min(anc(p), 4), need: 4, rupees: RATES.jsy.rupees }]; // paid at a facility delivery
     if (p.kind === 'MOTHER') { const need = p.homeBirth ? 7 : 6, done = n(p, 'pnc_hbnc_visit'); return done < need ? [{ patient: p, what: 'HBNC', done, need, rupees: RATES.hbnc.rupees }] : []; }
     if (p.kind === 'CHILD') { const done = n(p, 'hbyc_visit'); return done < 5 ? [{ patient: p, what: 'HBYC', done, need: 5, rupees: RATES.hbyc.rupees * (5 - done) }] : []; }
     return [];
+  });
+}
+
+/** Every visit of this month with the rupees it earned (same rules as [claim]); if 0, what it counts towards. */
+export function visitPay(visits, patients, today) {
+  const lines = claim(visits, patients, today), coming = upcoming(visits, patients);
+  const towards = { anc_visit: 'JSY', pregnancy_registration: 'JSY', pnc_hbnc_visit: 'HBNC', hbyc_visit: 'HBYC' };
+  return visits.filter(v => monthOf(v.day) === monthOf(today)).sort((a, b) => b.day - a.day || b.createdAt - a.createdAt).map(v => {
+    const earned = lines.filter(l => l.evidence.some(e => e.id === v.id)), p = patients.find(x => x.id === v.patientId);
+    const rupees = earned.reduce((a, l) => a + l.rupees, 0);
+    const next = coming.find(u => u.patient.id === v.patientId && u.what === towards[v.form]);
+    const note = earned.length ? earned.map(l => l.label).join(', ')
+      : next ? `${next.what} ${next.done}/${next.need} → ₹${next.rupees}${next.what === 'JSY' ? ' अस्पताल में प्रसव पर / at institutional delivery' : ''}`
+      : v.form === 'anc_visit' && p?.kind === 'MOTHER' && v.day > p.birthDay ? 'सूची में प्रसव हो चुका है, नाम जाँचें / listed as already delivered, check the name'
+      : towards[v.form] === 'JSY' ? 'JSY का हिस्सा / part of JSY'
+      : v.form === 'eligible_couple_followup' ? `नियमित ₹${RATES.routine.rupees} में शामिल / part of the routine amount`
+      : 'अलग राशि नहीं / no separate payment';
+    return { visit: v, rupees, note };
   });
 }
 

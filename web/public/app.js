@@ -4,7 +4,7 @@
 import * as F from '/src/forms.js';
 import { danger } from '/src/dangerRules.js';
 import * as Demo from '/src/demo.js';
-import { dueList, claim, earnedOn, upcoming, planSpeech, moneySpeech, claimText } from './plan.js';
+import { dueList, claim, earnedOn, upcoming, visitPay, planSpeech, moneySpeech, claimText } from './plan.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -162,13 +162,19 @@ function next() {
   say(`${F.summary(s.form, s.values, name)}${left ? `। ${left} जानकारी बाकी है` : ''}।\nसही है? सेव करूँ?`, 'Read-back. Correct? Say "haan" or tap Yes to save.');
 }
 
+/** Said after saving: the rupees this visit added to the claim, if any. */
+function paySaid(visit) {
+  const r = visitPay(db.visits, db.patients, Demo.today()).find(x => x.visit.id === visit.id);
+  return r?.rupees ? ` ₹${r.rupees} दावे में जुड़े।` : '';
+}
+
 function save() {
   const { visit, fired } = commit({ form: s.form, values: s.values, patient: s.patient, day: Demo.today(), transcript: s.transcript });
   const name = visitName(visit);
   s = fresh();
   showConfirm(false); showChoices([]); refresh();
   buzz(100);
-  say(`✓ ${name} की विज़िट सेव हो गई।`, 'Saved to the register.', 'ok');
+  say(`✓ ${name} की विज़िट सेव हो गई।${paySaid(visit)}`, 'Saved to the register.', 'ok');
   if (fired.length) showAlert(fired, name);
 }
 
@@ -386,6 +392,10 @@ const PAGES = {
           btn('⬇️ डाउनलोड / Download', () => download(text), 'btn no'),
           btn('🖨️ प्रिंट / Print', () => print(), 'btn no')),
         localStorage.getItem(SENT) === monthKey ? el('p', { className: 'sent', textContent: '📤 भेजा गया · ANM सत्यापन बाकी / Sent, waiting for ANM verification' }) : null),
+      el('div', { className: 'panel' }, el('div', { className: 'panelHead' }, el('h2', { textContent: '🧾 हर विज़िट का पैसा' }), el('small', { textContent: 'What each visit this month earns' })),
+        table(['तारीख / Date', 'नाम / Patient', 'फ़ॉर्म / Form', 'किसलिए / For', '₹ राशि'], visitPay(db.visits, db.patients, t).map(r =>
+          tr([date(r.visit.day), strong(visitName(r.visit), null, r.visit.patientId != null ? `#/patient/${r.visit.patientId}` : null), `${F.icon[r.visit.form] ?? '📄'} ${F.shortHi[r.visit.form] ?? r.visit.form}`,
+            r.note, el('b', { textContent: `₹${r.rupees}`, className: 'num' })], '', `#/visit/${r.visit.id}`)), 'इस महीने कोई विज़िट नहीं / No visits this month')),
       coming.length ? el('div', { className: 'panel' }, el('div', { className: 'panelHead' }, el('h2', { textContent: '⏳ आगे मिलेगा' }), el('small', { textContent: 'Still to earn: finish these visits' })),
         table(['नाम / Patient', 'काम / Work', 'हो गया / Done', '₹ मिलेगा'], coming.map(u =>
           tr([strong(F.fullName(u.patient), u.patient.family, `#/patient/${u.patient.id}`), u.what, `${u.done} / ${u.need} visit`, `₹${u.rupees}`])), '')) : null].filter(Boolean));
@@ -557,7 +567,7 @@ function saveEditor() {
   refresh();
   location.hash = `#/visit/${visit.id}`;
   buzz(100);
-  say(`✓ ${visitName(visit)} की विज़िट सेव हो गई।`, 'Saved to the register.', 'ok');
+  say(`✓ ${visitName(visit)} की विज़िट सेव हो गई।${old ? '' : paySaid(visit)}`, 'Saved to the register.', 'ok');
   if (fired.length) showAlert(fired, visitName(visit));
 }
 

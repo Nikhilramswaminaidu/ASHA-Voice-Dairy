@@ -5,7 +5,7 @@ import { parse } from './src/fallbackParser.js';
 import { danger, implemented } from './src/dangerRules.js';
 import * as Demo from './src/demo.js';
 import { formsPath } from './src/paths.js';
-import { dueList, claim } from './public/plan.js';
+import { dueList, claim, upcoming, visitPay } from './public/plan.js';
 
 const formsJson = JSON.parse(readFileSync(formsPath, 'utf8'));
 Forms.init(formsJson);
@@ -98,6 +98,19 @@ expect(jsy([...Demo.visits(t), { ...deliv, values: { delivery_place: 'home' } }]
 expect(dueList(village, Demo.visits(t), t).some(d => d.patient.id === 11), 'EC Geeta Devi due this month');
 const ec = { id: 98, patientId: 11, day: t, createdAt: 0, form: 'eligible_couple_followup', values: {}, danger: [] };
 expect(!dueList(village, [...Demo.visits(t), ec], t).some(d => d.patient.id === 11), "EC not due after this month's visit");
+
+// Every saved visit shows in the incentive section: the rupees it earned, or what it counts towards.
+const mk = (patientId, form, dangerIds = [], values = {}) => ({ id: 97, patientId, day: t, createdAt: t * 864e5, form, values, danger: dangerIds });
+const payOf = v => visitPay([...Demo.visits(t), v], village, t).find(r => r.visit.id === 97);
+expect(payOf(mk(12, 'anc_visit', ['anc_high_bp'])).rupees === 100, 'high-risk ANC visit earns Rs 100');
+expect(payOf(mk(8, 'hbyc_visit')).rupees === 50, 'HBYC visit earns Rs 50');
+expect(payOf(mk(12, 'anc_visit')).rupees === 0 && payOf(mk(12, 'anc_visit')).note.includes('JSY') && payOf(mk(12, 'anc_visit')).note.includes('600'), 'normal ANC counts towards JSY Rs 600');
+expect(payOf(mk(4, 'pnc_hbnc_visit')).note.includes('HBNC 2/6'), 'PNC visit shows HBNC progress: ' + payOf(mk(4, 'pnc_hbnc_visit')).note);
+expect(payOf(mk(6, 'anc_visit')).note.includes('delivered'), 'ANC for a woman listed as delivered is pointed out');
+expect(payOf(mk(9, 'eligible_couple_followup')).note.includes('2000'), 'family-planning visit is part of the routine amount');
+const paid = visitPay(Demo.visits(t), village, t).reduce((a, r) => a + r.rupees, 0);
+expect(paid + 2000 === claim(Demo.visits(t), village, t).reduce((a, l) => a + l.amount, 0), 'per-visit rupees add up to the claim');
+expect(upcoming([mk(12, 'anc_visit')], village).some(u => u.patient.id === 12 && u.done === 1 && u.rupees === 600), 'pregnant woman is in still-to-earn');
 
 console.log(failed ? `\n${failed} failed` : `\nAll ${cases.length} sentences + ${checks.length} rule checks passed`);
 process.exit(failed ? 1 : 0);

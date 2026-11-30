@@ -211,5 +211,7 @@ class RulesTest {
         assertEquals(850, Rules.earnedOn(lines, d))
         // Home-birth mother has 6 of 7 HBNC visits: Rs 250 still to come.
         assertEquals(listOf(Rules.Upcoming("Anita", "HBNC", 6, 7, 250)), Rules.upcoming(visits, listOf(homeMother)))
+        // A pregnant woman with one normal ANC visit: JSY Rs 600 to come at a facility delivery.
+        assertEquals(listOf(Rules.Upcoming("Kamla", "JSY", 1, 4, 600)), Rules.upcoming(listOf(v(3, "anc_visit")), listOf(Patient(id = 3, name = "Kamla", family = "", kind = "PREG"))))
     }
 }

@@ -341,6 +341,7 @@ object Rules {
         val hbyc = rates.first { it.type == "hbyc" }.rupees
         return patients.mapNotNull { p ->
             when (p.kind) {
+                "PREG" -> Upcoming(p.fullName, "JSY", saved.count { it.patientId == p.id && it.form == "anc_visit" && it.day >= (p.lmpDay ?: 0) }.coerceAtMost(4), 4, rates.first { it.type == "jsy" }.rupees) // paid at a facility delivery
                 "MOTHER" -> (if (p.homeBirth) 7 else 6).let { need -> n(p, "pnc_hbnc_visit").takeIf { it < need }?.let { Upcoming(p.fullName, "HBNC", it, need, hbnc) } }
                 "CHILD" -> n(p, "hbyc_visit").takeIf { it < 5 }?.let { Upcoming(p.fullName, "HBYC", it, 5, hbyc * (5 - it)) }
                 else -> null
